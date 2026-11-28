@@ -88,6 +88,17 @@ def run_mmseqs_cluster(fasta_path, threshold, mmseqs_bin, work_dir):
         print(f"  WARNING: mmseqs failed at threshold {threshold}: {e.stderr}",
               file=sys.stderr)
         return None
+    except OSError as e:
+        # OSError covers both FileNotFoundError (not on PATH) and
+        # PermissionError (present but not executable), neither of which is a
+        # CalledProcessError because the process never starts.  Catching only
+        # CalledProcessError let those escape main() and fail MPNN_CLUSTER
+        # outright, which contradicts this module's own design of warning and
+        # reporting n_seqs instead.  A container built without MMseqs2 is the
+        # likelier of the two failures.
+        print(f"  WARNING: mmseqs could not be run at threshold {threshold}: "
+              f"{type(e).__name__}: {e}", file=sys.stderr)
+        return None
 
     # Count clusters from the cluster TSV
     cluster_tsv = prefix + "_cluster.tsv"
