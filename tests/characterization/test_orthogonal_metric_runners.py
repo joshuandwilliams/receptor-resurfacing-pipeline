@@ -7,12 +7,13 @@ and turning a failure into a recorded row rather than an exception.
 
 That parsing is where these fail quietly. A column read by the wrong index
 returns a plausible number from a different metric, and every downstream table
-still looks healthy. Sc is the one worth guarding, because it is read twice at
-two thresholds on two different structures, so a wrong value lands in a
-plausible range either way: 0.3 against an RFdiffusion backbone in
-`rosetta_filtering.nf`, and 0.55 against the relaxed all-atom Boltz pose in
-`negsteer_rosetta_metrics.nf`. `docs/known_defects.md` records the split under
-"The shape-complementarity gate exists twice, with two thresholds".
+still looks healthy. Sc is the one worth guarding. It is read twice, at two
+thresholds, on two different structures, and the two real distributions
+overlap heavily, so a value from the wrong one still looks plausible. On the
+AVR-PikF campaign it ran 0.444 to 0.611 across 64 RFdiffusion backbones and
+0.454 to 0.774 across 130 all-atom Boltz poses. `docs/known_defects.md`
+records both under "The shape-complementarity gate exists twice, and the
+backbone one is inert".
 """
 from __future__ import annotations
 
