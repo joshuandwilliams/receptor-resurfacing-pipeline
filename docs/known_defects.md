@@ -20,8 +20,8 @@ mistaken for a bug by the next reader.
 
 ## Why these are not fixed
 
-Eight of the ten are still open. Defects 7 and 9 are fixed, and both entries
-are kept because every committed campaign ran with them.
+Seven of the ten are still open. Defects 7, 8 and 9 are fixed, and all three
+entries are kept because every committed campaign ran with them.
 
 Six of the ten change what a stage writes, which is why they are pinned rather
 than fixed: 1, 2, 3, 5, 6 and 10. The AVR-PikF campaign's
@@ -35,7 +35,7 @@ and there is no way to tell from the file which version produced it.
 So the order is: pin the defect, then fix it in a change that also re-runs the
 campaign and replaces the committed outputs together. Not before.
 
-Defects 4 and 8 are the exceptions, and both can be fixed on their own.
+Defect 4 is the exception, and it can be fixed on its own.
 
 MMseqs2 was present when the campaign ran, so defect 4's missing-binary path
 was never taken and no committed output depends on it. The evidence is the
@@ -46,9 +46,10 @@ thresholds, which only real clustering produces.
 `HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.def:98-102` installs it and puts
 `/opt/mmseqs/bin` on `PATH`.
 
-Defect 8 only fires on a contig the grammar does not allow. Every campaign
-contig is valid, and `derive_pose_contigs.strat4a_range` cannot emit an
-inverted range, so refusing one changes no committed output either.
+Defect 8 was the other, and it is now fixed. It only fired on a contig the
+grammar does not allow. Every campaign contig is valid, and
+`derive_pose_contigs.strat4a_range` cannot emit an inverted range, so refusing
+one changed no committed output.
 
 ---
 
@@ -282,7 +283,7 @@ The committed campaign outputs. `crystal_auto3A_contig` and
 from them keep the numbers above until those runs are repeated.
 `crystal_full_test_contig` was always exact and needs nothing.
 
-## 8. Only one of the two contig parsers validates the grammar
+## 8. Only one of the two contig parsers validated the grammar — FIXED 2026-11-28
 
 `bin/rfdiffusion_filter.py`, `_parse_receptor_segments`
 
@@ -310,7 +311,39 @@ Pinned by `tests/characterization/test_rfdiffusion_filter_mapping.py::test_an_in
 `test_an_inverted_denovo_range_is_accepted_as_written` asserting today's
 behaviour.
 
-### Why the second parser exists at all
+### Fixed by deleting the second parser
+
+`_parse_receptor_segments` now goes through `ContigSpec.from_string` and
+selects the receptor block by `ContigChain.chain_id`. It returns the same
+`("fixed", start, end)` / `("denovo", min_len, max_len)` descriptors, so no
+caller changed, and it produces identical output on every contig shape the
+suite covers: fixed ranges, single-residue fixed segments, the `0` chain
+break, a missing receptor block, lower-case chain letters, and multiple de
+novo segments.
+
+What changed is that an invalid contig now raises instead of being
+reinterpreted. `1-0` used to be read as min 1, max 0, which made every
+segment variable with a total maximum of zero and produced lengths `[1, 4]`
+for a specification that cannot be satisfied at all. The contig is the same
+for every design, so the first design now aborts the stage with a message
+naming the segment.
+
+Chain selection also stopped being a character test. The old code took the
+first block containing a segment whose first character matched the receptor
+chain, which its own comment warned was a false positive for a de novo
+segment in another chain's block.
+
+One consequence inside `build_receptor_resnum_map`: its `total_max == 0`
+branch became unreachable, because `var_len_segs` holds only segments with
+`min_len != max_len` and `DeNovoSegment` enforces `0 <= min_len <= max_len`,
+so every such segment has `max_len >= 1`. It carries a pragma saying so.
+
+Pinned by `test_rfdiffusion_filter_mapping.py::test_the_shared_parser_is_the_only_grammar`,
+which asserts the two agree on what is valid as a property rather than on a
+list of strings, so a grammar feature added to `contig_spec` cannot be
+accepted by one and refused by the other.
+
+### Why the second parser existed at all
 
 `bin/contig_spec.py` is the typed parser and the only place the grammar is
 written down. Two of the three readers go through it:
@@ -327,11 +360,9 @@ one that hand-rolls the grammar, splitting on `/` and calling `int()` itself.
 `rfdiffusion_filter.py` already imports `contig_utils`, so the validated
 parser is in scope in that module and goes unused.
 
-That makes this defect and the duplication the same thing. Routing
-`_parse_receptor_segments` through `ContigSpec` removes the second grammar and
-the missing validation together, and it is the one substantial simplification
-left in `bin/`. It is held back for the reason above, that it turns a silent
-mis-mapping into a raised error partway through a stage.
+That made this defect and the duplication the same thing, which is why one
+change closed both. `contig_spec` is now the only place the contig grammar is
+written down.
 
 ---
 
