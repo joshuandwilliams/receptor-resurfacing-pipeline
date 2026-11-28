@@ -49,15 +49,9 @@ jobs:
           token: ${{ env.CODECOV_TOKEN }}
           files: coverage.xml
 
-  # The workflow cannot be run in CI, and it cannot be stub-run either: no
-  # process in modules/ or main.nf declares a `stub:` block, so -stub-run would
-  # still try to execute every real script inside a Singularity image. What CI
-  # can check is that the configuration resolves and that the shipped example
-  # params still satisfy the validator the pipeline runs on them.
-  #
-  # Adding stub blocks to modules/ would make a full DAG stub-run possible, the
-  # way structure-negative-steering does it. That is worth doing and is not
-  # done here.
+  # Checks that the configuration resolves and that the shipped example params
+  # still satisfy the validator the pipeline runs on them. The DAG itself is
+  # walked by the `workflow` job below.
   config:
     runs-on: ubuntu-latest
     env:
@@ -125,6 +119,133 @@ jobs:
           print(r.stdout, r.stderr)
           sys.exit(r.returncode)
           EOF
+
+  # Walks the whole DAG with -stub-run. Every process in modules/ declares a
+  # stub block, so each one writes a minimal plausible version of its declared
+  # outputs instead of shelling out to Singularity.
+  #
+  # What this job catches:
+  #   - a process called with the wrong number of arguments
+  #   - a channel wired to an output that no longer exists, or a renamed emit:
+  #   - a glob or a tuple shape that stopped matching what a stage writes
+  #   - a keyed join that silently produces no tuples, which a real run
+  #     reports as success having steered nothing
+  #   - the file names the Groovy in main.nf parses or globs, including the
+  #     design_N_seq_M convention the per-sequence fan-out matches on
+  #   - the onComplete control-miscalibration check, which reads the published
+  #     cross_sequence_summary.csv by column name
+  #
+  # What it cannot catch:
+  #   - anything inside a real script: the container invocations, the bin/
+  #     scripts and their arguments are all replaced by the stub
+  #   - the cluster directives, because the stub profile caps every resource
+  #     request and runs on the local executor. The config job above resolves
+  #     nextflow.config, but nothing asserts the queue or --gres a gpu stage
+  #     gets, which is a gap worth closing separately.
+  #   - whether a stub's content still matches what the real stage writes.
+  #     The stubs encode the file names and the parsed shapes, and those go
+  #     stale silently if a script's output format changes.
+  #   - the two stop_after_* early returns, and the Branch A path with
+  #     stop_after_pose_solve set, which no params file here selects.
+  workflow:
+    runs-on: ubuntu-latest
+    env:
+      # Job-wide, so the launcher cannot resolve to a newer Nextflow on any
+      # step. Same version and same reason as the config job above.
+      NXF_VER: 25.10.4
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Use the runner's preinstalled JDK
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+
+      # Both workflows run bin/validate_params.py through Groovy's .execute()
+      # before any process is dispatched, and that runs on the host Python
+      # whether or not the stages are stubbed. It needs the package installed.
+      - name: Install the parameter validator's dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .[test]
+
+      - name: Install Nextflow, pinned to the cluster's version
+        run: |
+          curl -s https://get.nextflow.io | bash
+          sudo mv nextflow /usr/local/bin/
+          nextflow -version
+
+      # Branch B. Pre-docked complex, controls on, mpnn_top_n non-zero.
+      - name: Stub-run main.nf, Branch B
+        run: |
+          nextflow run main.nf -stub-run -profile stub \
+            -params-file tests/stub/params_stub.yml
+
+      # Branch A adds the five pose-solver processes, and turns controls off
+      # so the other side of that conditional is walked too.
+      - name: Stub-run main.nf, Branch A
+        run: |
+          nextflow run main.nf -stub-run -profile stub \
+            -params-file tests/stub/params_stub_branch_a.yml
+
+      # The second entry workflow in main.nf, which rehydrates the negative-
+      # steering inputs from a published results tree instead of deriving
+      # them. It carries its own copy of the Step 4 and Step 5 wiring.
+      - name: Stub-run main.nf, NEGSTEER_ONLY
+        run: |
+          nextflow run main.nf -stub-run -profile stub \
+            -params-file tests/stub/params_stub_negsteer_only.yml
+
+      # resample_mpnn.nf copies main.nf's Step 3 to Step 5 wiring verbatim,
+      # so it is the file most likely to drift from it.
+      - name: Stub-run resample_mpnn.nf
+        run: |
+          nextflow run resample_mpnn.nf -stub-run -profile stub \
+            -params-file tests/stub/params_stub_resample.yml
+
+      # A DAG that walks but produces nothing is a DAG whose joins quietly
+      # dropped every tuple, and Nextflow reports that as success. Assert the
+      # terminal outputs and the fan-out widths the params files imply.
+      #
+      # Branch B: 2 designs x 2 sequences = 4 steered rows, plus 2 controls.
+      # The survivor manifest excludes controls, so it carries 4 rows.
+      - name: Assert the stub runs produced the fan-out the params imply
+        run: |
+          set -euo pipefail
+          for d in stub_results stub_results_branch_a \
+                   stub_results_negsteer_only stub_results_resample; do
+            test -f "$d/negative_steering/cross_sequence_summary.csv"
+            test -f "$d/orthogonal_metrics/survivor_manifest.csv"
+            test -f "$d/orthogonal_metrics/survivors_with_orthogonal_metrics.csv"
+          done
+
+          rows() { echo $(( $(wc -l < "$1") - 1 )); }
+
+          test "$(rows stub_results/negative_steering/cross_sequence_summary.csv)" = 6
+          test "$(rows stub_results/orthogonal_metrics/survivor_manifest.csv)" = 4
+          grep -q control_scrambled stub_results/negative_steering/cross_sequence_summary.csv
+          grep -q control_polyA     stub_results/negative_steering/cross_sequence_summary.csv
+          # Controls are diagnostic and never promoted to the orthogonal
+          # streams, so they must not reach the manifest.
+          ! grep -q control_ stub_results/orthogonal_metrics/survivor_manifest.csv
+
+          # Branch A has controls off, so 4 steered rows and no control row.
+          test "$(rows stub_results_branch_a/negative_steering/cross_sequence_summary.csv)" = 4
+          ! grep -q control_ stub_results_branch_a/negative_steering/cross_sequence_summary.csv
+          # And it is the only run that reaches the pose solver.
+          test -f stub_results_branch_a/pose_solver/solved_pose_posed.pdb
+          ls stub_results_branch_a/plots/pose_*.png > /dev/null
+
+          # One source design x 2 sequences, plus 2 controls.
+          test "$(rows stub_results_resample/negative_steering/cross_sequence_summary.csv)" = 4
+          test "$(rows stub_results_negsteer_only/negative_steering/cross_sequence_summary.csv)" = 4
+
+          echo "stub DAG walked and the fan-out widths match the params"
 
   # Every bin/ script is invoked by a Nextflow stage by absolute path, so a
   # syntax error in one is only found when that stage runs, which can be hours
