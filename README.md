@@ -30,11 +30,25 @@ resolve them through `$RECEPTOR_RUN_ROOT`.
 
 ## Status
 
-Test coverage over `bin/` is **10.81%**, gated as a ratchet in `pyproject.toml`
-so it can only go up. Coverage is low because most of `bin/` is reached only
-by the `check_test_run` tier. That tier requires a completed pipeline run, so
-it cannot contribute to a laptop or CI figure. Raising it is tracked in
-[`notes/upstream_parity_plan.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/upstream_parity_plan.md).
+Test coverage over `bin/` is **100%**, 0 statements uncovered of 9693, from
+2139 tests in the `logic` tier. `pyproject.toml` gates on it, so a statement
+added without a test fails CI.
+
+It got there by building fixture run trees rather than by testing against a
+real cluster directory. Each builder in `tests/characterization/` takes the
+answer — this seed passed, this effector sits 4 A above the receptor, this
+sequence is tier A — and writes the input that must produce it. A test that
+then disagrees is a failure rather than a new blessed reference.
+
+Forty-nine statements are excluded by `# pragma: no cover`, each with its
+reason on the line. They are the `gemmi` and `matplotlib` import fallbacks for
+packages the `test` extra installs, the `/opt/ProteinMPNN` container guard, and
+a dozen defensive guards whose condition an earlier filter in the same function
+has already excluded. None of them is reachable by any input.
+
+The `check_test_run` tier is separate and is not in that figure. It asserts
+against a finished pipeline run and needs `RECEPTOR_OUTPUT_ROOT`, a GPU and the
+Singularity images, so CI deselects its 298 tests.
 
 All work is on `main`. It is the only branch. The `phase4-impl` and
 `remediation` branches were deleted once every one of their commits was on

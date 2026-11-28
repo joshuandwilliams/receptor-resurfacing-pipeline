@@ -175,4 +175,16 @@ skip_covered = true
 # Boltz reader and the validator, and the control-sequence, input-indices and
 # cohort stages.  That is 189 statements left uncovered of 9755, almost all of
 # them in the five plot modules.
-fail_under = 98.0
+#
+# 100.0 is where it stands, 0 statements uncovered of 9693.  The last 112 were
+# closed by driving 63 of them and excluding 49 that no input can reach: the
+# gemmi and matplotlib import fallbacks for packages the `test` extra installs,
+# the `pipeline_thresholds` fallback in two modules that put bin/ on sys.path
+# themselves, the `/opt/ProteinMPNN` guard, and a dozen guards whose condition
+# an earlier filter in the same function already excludes.  Each carries its
+# reason on the pragma line.
+#
+# The gate is now a floor rather than a ratchet.  bin/ is at 100%, so any
+# uncovered statement is new and fails this job.  A module added without tests
+# cannot land.
+fail_under = 100.0
