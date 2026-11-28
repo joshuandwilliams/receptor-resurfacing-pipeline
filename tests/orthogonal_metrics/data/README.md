@@ -109,7 +109,7 @@ with the rewriter pointing at a different `--design-pdbs-dir`.
 
 ## Path coverage
 
-See `notes/inventory/15_discovery_run_path_coverage.md` §Orthogonal
+See `resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md` §Orthogonal
 metrics for the full path-coverage analysis. Note Coverage gap 3.
 Production thresholds yield 0 passes on the discovery cohort, because
 `af3_nomsa_ra_eff` is a warning-style gate that AF3-no-MSA's accuracy

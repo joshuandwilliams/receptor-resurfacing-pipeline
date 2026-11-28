@@ -7,7 +7,7 @@ classes the discovery run produced, plus the two synthesised controls that
 every per-module test of negative_steering generates from
 ``params.input_pdb``.
 
-Cohort (see notes/inventory/15_discovery_run_path_coverage.md
+Cohort (see resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md
 §Negative steering "Per-MPNN-sequence outcome classes actually observable"
 for the path-coverage rationale):
 

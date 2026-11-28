@@ -2,7 +2,7 @@
 
 Canonical inputs for `test_negative_steering.nf`. Eight MPNN sequences
 span the observable per-MPNN-sequence outcome classes derived in
-`notes/inventory/15_discovery_run_path_coverage.md` §Negative steering.
+`resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md` §Negative steering.
 The fixture also holds the parent RFDiffusion design PDBs they
 reference, the `RFDIFFUSION_FILTER` metrics blob, and the input complex
 PDB used by the negative-controls path.
@@ -96,7 +96,7 @@ Source: `tests/full_test_run/results/sequences/top_fastas/`.
 
 ## Path coverage
 
-See `notes/inventory/15_discovery_run_path_coverage.md` §Negative
+See `resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md` §Negative
 steering for the full taxonomy and per-class verification commands.
 The fixture covers Classes 1, 2, 3a, 4 (×2 — within-sequence-mixed +
 clean-3/3), 5, 6, and 7. Class 3b and Class 8 are uncovered:

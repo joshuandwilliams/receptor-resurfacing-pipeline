@@ -33,7 +33,7 @@ Per-file shape:
   threshold gate exactly. The clear cases exercise the typical
   pass/fail metric ranges.
 
-See `notes/inventory/15_discovery_run_path_coverage.md` §Rosetta
+See `resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md` §Rosetta
 filtering for the candidate-selection rationale and verification
 commands.
 

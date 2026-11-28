@@ -5,7 +5,7 @@ runs ``bin/rosetta_filter.py``.
 
 The per-module fixture curates four designs spanning the sc_threshold gate
 (design_0 strong pass, design_1 marginal pass, design_14 boundary fail,
-design_59 clear fail — see notes/inventory/15_discovery_run_path_coverage.md
+design_59 clear fail — see resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md
 §Rosetta filtering). The cohort-level metrics JSON contains all four
 designs' rows, so the existing cohort-shaped tests cover the four-design
 parametrisation implicitly.
