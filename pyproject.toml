@@ -55,19 +55,14 @@ packages = []
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-# experiments/ holds the twelve campaign analyses and their helper scripts.
-# They are leaving this repository for receptor-resurfacing-analyses, so
-# linting them here is work that moves with them.  Add them to that
-# repository's own lint run instead.
+# One exclusion.  scripts/pipeline_intro_for_students.ipynb is a teaching
+# notebook, nothing imports it, and a notebook's cell order makes I001 and
+# F811 meaningless, so it is not linted.
 #
-# The two notebooks under scripts/ are a Colab-era RFDiffusion driver and a
-# teaching notebook.  Nothing imports either, and a notebook's cell order
-# makes I001 and F811 meaningless, so neither is linted.
-exclude = [
-    "experiments",
-    "scripts/RFDiffusion_JoshW_v4_incremental_save_2.ipynb",
-    "scripts/pipeline_intro_for_students.ipynb",
-]
+# The list was three entries.  `experiments` and the Colab-era RFDiffusion
+# notebook have both moved to resurfacing-experiments, so excluding paths that
+# no longer exist here only hid that the move was incomplete.
+exclude = ["scripts/pipeline_intro_for_students.ipynb"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
