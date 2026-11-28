@@ -167,4 +167,12 @@ skip_covered = true
 # this repository installs, so the stubs it imports instead live in
 # tests/characterization/stubs/ and are picked up by the module's own
 # top-level import rather than by patching it.  Measured after merging main.
-fail_under = 92.3
+#
+# 98.0 is where it stands after the five parallel coverage branches landed:
+# the five modules that were still at 0% (mpnn_select_top, pose_solver_prepare,
+# cross_summary_v2, parse_af3_output, rfdiffusion_contigs), the contig
+# machinery and rfdiffusion_filter, the negsteer runner with the stager, the
+# Boltz reader and the validator, and the control-sequence, input-indices and
+# cohort stages.  That is 189 statements left uncovered of 9755, almost all of
+# them in the five plot modules.
+fail_under = 98.0
