@@ -15,6 +15,10 @@ import designed_backbone as db  # noqa: E402
 import designed_sequence as ds  # noqa: E402
 import protein_structure_prediction as psp  # noqa: E402
 
+from tests.characterization.helpers.pathless_import import (  # noqa: E402
+    import_without_bin_on_path,
+)
+
 
 def _make_backbone(tmp_path):
     p = tmp_path / "f.pdb"
@@ -127,3 +131,71 @@ class TestImmutability:
             designed_residues=_MPNN_DR, native_residues=_NATIVE_DR)
         with pytest.raises((AttributeError, Exception)):
             d.sequence_id = "new"  # type: ignore
+
+
+# ── Non-string sequence fields ───────────────────────────────────────
+#
+# Each of the three sequence fields is type-checked separately rather than in
+# one loop, because the fields are populated from three different columns of
+# scored_metadata.csv and a missing column reads back as None, not "". A None
+# that reached mutations_vs_native() would raise AttributeError on .replace()
+# several frames away from the record that was built wrong.
+
+@pytest.mark.logic
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("corrected_receptor", None), ("designed_residues", None),
+     ("native_residues", None), ("designed_residues", ["M", "P"])],
+)
+def test_a_non_string_sequence_field_is_refused_at_construction(
+        tmp_path, field, value):
+    kwargs = dict(
+        backbone=_make_backbone(tmp_path), sequence_id="design_03_seq_01",
+        corrected_receptor=_RECEPTOR_21, designed_residues=_MPNN_DR,
+        native_residues=_NATIVE_DR)
+    kwargs[field] = value
+    with pytest.raises(TypeError, match=field):
+        ds.DesignedSequence(**kwargs)
+
+
+# ── Repr ─────────────────────────────────────────────────────────────
+
+@pytest.mark.logic
+def test_the_repr_formats_the_mpnn_score_to_three_places(tmp_path):
+    """MPNN writes scores like 1.0423, and the repr is what appears in a
+    traceback or an interactive listing, so it is fixed to three places."""
+    b = _make_backbone(tmp_path)
+    d = ds.DesignedSequence(
+        backbone=b, sequence_id="design_03_seq_01",
+        corrected_receptor=_RECEPTOR_21, designed_residues=_MPNN_DR,
+        native_residues=_NATIVE_DR, mpnn_score=1.0423)
+    assert repr(d) == (
+        "DesignedSequence(sequence_id='design_03_seq_01', "
+        "design_id='design_03', mpnn_score=1.042)")
+
+
+@pytest.mark.logic
+def test_the_repr_says_none_for_an_unscored_sequence(tmp_path):
+    """mpnn_score is optional: a sequence built before the MPNN score join
+    carries None, and formatting None with :.3f would raise inside __repr__."""
+    b = _make_backbone(tmp_path)
+    d = ds.DesignedSequence(
+        backbone=b, sequence_id="design_03_seq_01",
+        corrected_receptor=_RECEPTOR_21, designed_residues=_MPNN_DR,
+        native_residues=_NATIVE_DR)
+    assert repr(d) == (
+        "DesignedSequence(sequence_id='design_03_seq_01', "
+        "design_id='design_03', mpnn_score=None)")
+
+
+# ── Container import path ────────────────────────────────────────────
+
+@pytest.mark.logic
+def test_the_module_puts_bin_on_the_path_before_importing_its_siblings():
+    """`from designed_backbone import DesignedBackbone` resolves in the
+    container only because the module first inserts its own directory into
+    sys.path. Every other test here imports it with bin/ already on the path,
+    which skips the insert."""
+    module = import_without_bin_on_path("designed_sequence")
+    assert module.DesignedSequence is not ds.DesignedSequence
+    assert module.DesignedBackbone.__name__ == "DesignedBackbone"

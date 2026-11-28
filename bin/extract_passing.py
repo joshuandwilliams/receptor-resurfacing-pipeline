@@ -209,7 +209,7 @@ def _compute_confidence_flag(
                 complex_plddt_min = _t.complex_plddt_min
             if ipae_max is None:
                 ipae_max = _t.ipae_max
-        except ImportError:
+        except ImportError:  # pragma: no cover - pipeline_thresholds sits beside this file in bin/, which the try block puts on sys.path first
             # Fall back to the historical hard-coded values when that
             # module is absent, as in older standalone invocations.
             pass_frac_min = pass_frac_min if pass_frac_min is not None else 0.10

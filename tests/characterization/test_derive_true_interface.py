@@ -66,6 +66,26 @@ def test_a_missing_design_names_the_ones_that_exist():
 
 
 @pytest.mark.logic
+def test_the_available_listing_is_capped_at_ten_designs_and_says_so():
+    """A production cohort is 64 designs, so listing all of them would bury
+    the one thing the message is for. Exactly ten are shown, sorted, then the
+    total. Ten is the boundary and gets no suffix; sixty-four crosses it."""
+    ten = _metrics(*({"design": f"design_{i}"} for i in range(10)))
+    with pytest.raises(KeyError) as exc:
+        dti.find_design_entry(ten, "design_99")
+    assert "total)" not in str(exc.value)
+
+    sixty_four = _metrics(*({"design": f"design_{i}"} for i in range(64)))
+    with pytest.raises(KeyError) as exc:
+        dti.find_design_entry(sixty_four, "design_99")
+    msg = str(exc.value)
+    assert ", ... (64 total)" in msg
+    # Sorted as strings, so design_1 and design_10 precede design_2.
+    assert "design_0, design_1, design_10, design_11" in msg
+    assert "design_63" not in msg
+
+
+@pytest.mark.logic
 def test_metrics_without_a_designs_array_fails_with_the_type_it_got():
     with pytest.raises(ValueError) as exc:
         dti.find_design_entry({"designs": {"not": "a list"}}, "design_1")

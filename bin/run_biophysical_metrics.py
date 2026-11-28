@@ -49,7 +49,7 @@ def _interface_residues(
     """
     try:
         import gemmi
-    except ImportError as e:
+    except ImportError as e:  # pragma: no cover - gemmi is a hard dependency of this stage
         return None, f"gemmi_import_failed:{e}"
 
     try:
@@ -188,7 +188,7 @@ def _compute_hbonds(
     """
     try:
         import gemmi
-    except ImportError as e:
+    except ImportError as e:  # pragma: no cover - gemmi is a hard dependency of this stage
         return None, f"gemmi_import_failed:{e}"
 
     try:

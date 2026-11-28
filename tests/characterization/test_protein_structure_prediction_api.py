@@ -281,3 +281,20 @@ def test_a_known_single_point_displacement_gives_the_expected_rmsd():
     rmsd = psp._kabsch_rmsd(a, b)
     assert 0.0 < rmsd < 4.0
     assert rmsd == pytest.approx(math.sqrt((4.0 ** 2) / 4), abs=1.0)
+
+
+# ── Container import path ────────────────────────────────────────────
+
+@pytest.mark.logic
+def test_the_module_puts_bin_on_the_path_before_importing_contig_utils():
+    """`from contig_utils import THREE_TO_ONE` resolves in the container only
+    because the module first inserts its own directory into sys.path. Every
+    other test here imports it with bin/ already on the path, which skips the
+    insert, so this is the only check that the stage's own import works where
+    it runs."""
+    from tests.characterization.helpers.pathless_import import (
+        import_without_bin_on_path,
+    )
+    module = import_without_bin_on_path("protein_structure_prediction")
+    assert module.ProteinStructurePrediction is not psp.ProteinStructurePrediction
+    assert module.THREE_TO_ONE["ALA"] == "A"

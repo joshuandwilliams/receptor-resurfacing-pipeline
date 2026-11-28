@@ -38,6 +38,10 @@ if str(_REPO_ROOT / "bin") not in sys.path:
 import cross_sequence_summary as css  # noqa: E402
 import extract_passing as ep  # noqa: E402
 
+from tests.characterization.helpers.pathless_import import (  # noqa: E402
+    import_without_bin_on_path,
+)
+
 
 def _passing_row(**overrides) -> dict:
     """One ``passing_summary.csv`` row, every OUTPUT_FIELDS column present."""
@@ -398,6 +402,40 @@ def test_fallback_returns_none_for_a_header_only_aggregated_file(tmp_path):
         tmp_path / "passing_summary.csv") is None
 
 
+@pytest.mark.logic
+def test_fallback_warns_and_returns_none_for_an_unreadable_aggregated_file(
+        tmp_path, capsys):
+    """An aggregated_results.csv the process cannot open is a different case
+    from one that is absent: absent is the normal shape of a run that has no
+    fallback to offer, unreadable means the file is there and the fallback
+    silently did not happen. So it warns on stderr naming the path and the
+    error class, and the sequence falls back to the tier-none stub row rather
+    than aborting the whole cross-sequence aggregation.
+
+    A published tree copied without its permissions is how this arises.
+    """
+    path = _aggregated_csv(tmp_path, [{
+        "outcome": "no_reversion",
+        "steered_ra_eff_vs_truth_median": "6.0",
+        "steered_true_jaccard_median": "0.60"}])
+    path.chmod(0o000)
+    try:
+        try:
+            path.open()
+        except OSError:
+            pass
+        else:
+            pytest.skip("this process can read a mode-000 file")
+        assert css._pick_rep_from_aggregated(
+            tmp_path / "passing_summary.csv") is None
+    finally:
+        path.chmod(0o644)
+    err = capsys.readouterr().err
+    assert "could not read" in err
+    assert str(path) in err
+    assert "PermissionError" in err
+
+
 # ── Sidecars and path rewriting ─────────────────────────────────────
 
 
@@ -442,6 +480,24 @@ def test_row_type_defaults_to_steered_without_a_sidecar(tmp_path):
     assert css._read_row_type_sidecar(tmp_path / "passing_summary.csv") == (
         "control_polyA")
     (tmp_path / "row_type.txt").write_text("   \n")
+    assert css._read_row_type_sidecar(tmp_path / "passing_summary.csv") == (
+        "steered")
+
+
+@pytest.mark.logic
+def test_an_unreadable_row_type_sidecar_falls_back_to_steered(tmp_path):
+    """A sidecar that exists but cannot be read must not abort the run. The
+    row_type decides whether a row is ranked at all, and defaulting to
+    "steered" is the conservative answer: a control wrongly ranked shows up in
+    the control-miscalibration check main.nf already runs, whereas a steered
+    row wrongly excluded would just be missing with nothing to notice it.
+
+    A directory in the sidecar's place is the version of this that needs no
+    special permissions. read_text() on it raises IsADirectoryError, which is
+    an OSError, which is what the handler catches.
+    """
+    (tmp_path / "row_type.txt").mkdir()
+    assert (tmp_path / "row_type.txt").exists()
     assert css._read_row_type_sidecar(tmp_path / "passing_summary.csv") == (
         "steered")
 
@@ -1089,3 +1145,55 @@ def test_main_strict_aborts_on_a_missing_input(tmp_path, monkeypatch, capsys):
                    "--strict", "--output", str(tmp_path / "out.csv"))
     assert rc == 2
     assert "not found" in capsys.readouterr().err
+
+
+@pytest.mark.logic
+def test_the_fallback_widens_the_output_header_to_carry_its_own_columns(
+        tmp_path, monkeypatch):
+    """The rep_* columns of the output are named after whatever columns the
+    first passing_summary.csv carried. The tier-none fallback goes around that
+    file entirely and builds its representative with extract_passing.
+    extract_row, so on an older or narrower passing_summary the fallback has
+    values for columns the header does not list.
+
+    Those columns are appended rather than dropped, and the underscore-prefixed
+    bookkeeping keys the fallback adds for itself are left out. Here the
+    header carries three columns and the fallback supplies ra_eff and iptm, so
+    rep_ra_eff_vs_truth_median and rep_iptm_median have to appear in the
+    output while rep__fallback_composite must not.
+    """
+    seq_dir = tmp_path / "s_none"
+    seq_dir.mkdir(parents=True)
+    narrow = seq_dir / "passing_summary.csv"
+    narrow.write_text("mpnn_sequence,n_seeds,n_pass\n")
+    _aggregated_csv(seq_dir, [{
+        "outcome": "no_reversion",
+        "n_seeds": "3", "n_pass": "0",
+        "steered_ra_eff_vs_truth_median": "12.0",
+        "steered_true_jaccard_median": "0.40",
+        "steered_iptm_median": "0.85",
+    }])
+    out = tmp_path / "cross.csv"
+    css.aggregate([("s_none", narrow)], out, strict=False)
+
+    with open(out) as f:
+        header = next(csv.reader(f))
+    assert "rep_ra_eff_vs_truth_median" in header
+    assert "rep_iptm_median" in header
+    assert not any(c.startswith("rep__") for c in header), header
+
+    got = _read_output(out)[0]
+    assert got["cross_tier"] == "none"
+    assert got["rep_ra_eff_vs_truth_median"] == "12.0"
+    assert got["rep_iptm_median"] == "0.85"
+
+
+@pytest.mark.logic
+def test_the_module_puts_bin_on_the_path_before_importing_extract_passing():
+    """`from extract_passing import extract_row` is what the tier-none
+    fallback above calls, and it resolves in the container only because the
+    module first inserts its own directory into sys.path. Every other test
+    here imports it with bin/ already on the path, which skips the insert."""
+    module = import_without_bin_on_path("cross_sequence_summary")
+    assert module.aggregate is not css.aggregate
+    assert module._extract_passing_row.__name__ == "extract_row"

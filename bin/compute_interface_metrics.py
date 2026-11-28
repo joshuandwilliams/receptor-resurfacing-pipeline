@@ -307,7 +307,7 @@ def _build_weighted_pair_map(
     """
     try:
         import gemmi
-    except ImportError as e:
+    except ImportError as e:  # pragma: no cover - gemmi is a hard dependency of every stage that calls this
         raise RuntimeError(f"gemmi_import_failed:{e}") from e
 
     try:
