@@ -35,10 +35,11 @@ Test coverage over `bin/` is **100%**, 0 statements uncovered of 9693, from
 added without a test fails CI.
 
 It got there by building fixture run trees rather than by testing against a
-real cluster directory. Each builder in `tests/characterization/` takes the
-answer — this seed passed, this effector sits 4 A above the receptor, this
-sequence is tier A — and writes the input that must produce it. A test that
-then disagrees is a failure rather than a new blessed reference.
+real cluster directory. Each builder in `tests/characterization/` is handed
+the answer and writes the input that must produce it. That answer is a stated
+fact about the fixture, such as this effector sitting 4 A above the receptor,
+this seed passing, or this sequence being tier A. A test that then disagrees is
+a failure rather than a new blessed reference.
 
 Forty-nine statements are excluded by `# pragma: no cover`, each with its
 reason on the line. They are the `gemmi` and `matplotlib` import fallbacks for
@@ -60,9 +61,9 @@ plans the remediation this codebase is going through.
 work to bring it in line with the engine repository.
 [`docs/known_defects.md`](docs/known_defects.md) lists ten known defects and
 eight deliberate oddities that read like defects.  Each is verified against
-the code, and every defect but one is pinned by a test, so it cannot change
-silently.  The exception is defect 9, whose decision is made inside the
-negative-steering engine rather than here.
+the code and pinned by a test, so none can change silently.  Nine are open.
+Defect 9 was fixed on 2026-11-28, and its entry is kept because every committed
+campaign ran with it.
 
 [`notes/SESSION_HANDOFF.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/SESSION_HANDOFF.md)
 and
