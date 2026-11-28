@@ -31,7 +31,7 @@ try:
     import matplotlib.pyplot as plt
     from matplotlib.ticker import FormatStrFormatter, MaxNLocator
     HAS_MPL = True
-except ImportError:
+except ImportError:  # pragma: no cover - matplotlib is a hard test dependency
     HAS_MPL = False
 
 COLOUR_PASS     = "#1F77B4"   # blue  (colourblind-safe)

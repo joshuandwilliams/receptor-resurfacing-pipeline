@@ -34,6 +34,7 @@ from pathlib import Path
 import pytest
 
 from tests.characterization import fixtures_cohort as fc
+from tests.characterization.fixtures_plots import figures_kept
 from tests.characterization.helpers.png_compare import count_distinct_colours
 
 _BIN = Path(__file__).resolve().parents[2] / "bin"
@@ -469,6 +470,23 @@ def test_load_unified_cohort_passes_through_a_sequence_with_no_runs_dir(tmp_path
     assert names == {"design_0_seq_0", "design_7_seq_7"}
 
 
+@pytest.mark.logic
+def test_load_unified_cohort_cannot_synthesise_from_an_empty_results_file(tmp_path):
+    """A sequence dir absent from the summary whose aggregated_results.csv has
+    a header and no rows yields no cohort row at all.
+
+    This is the shape a sequence that crashed before writing a single aggregate
+    leaves behind. Synthesising a row from it would put a sequence on every
+    figure with every metric blank, which reads as a failed design rather than
+    as an unfinished run.
+    """
+    cross = tmp_path / "cross_sequence_summary.csv"
+    fc.write_cross_summary(cross, [])
+    runs = tmp_path / "runs"
+    fc.write_sequence_dir(runs, "design_9_seq_9", agg_rows=[])
+    assert cohort.load_unified_cohort(cross, runs, verbose=False) == []
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # Seed outcomes
 # ═══════════════════════════════════════════════════════════════════════════
@@ -551,6 +569,109 @@ def test_rep_sg_is_none_without_an_aggregated_results_file(tmp_path):
     assert within._rep_sg(seq, {}) is None
 
 
+@pytest.mark.logic
+def test_rep_sg_is_none_when_the_results_file_has_no_rows(tmp_path):
+    """A header-only aggregated_results.csv names no sequence_group, so there
+    is no representative to pick and the sequence has to be skipped rather than
+    represented by an empty string."""
+    seq = fc.write_sequence_dir(tmp_path / "runs", "design_0_seq_0", agg_rows=[])
+    assert cohort._rep_sg_for_outcomes(seq, {}) is None
+    assert within._rep_sg(seq, {}) is None
+
+
+@pytest.mark.logic
+def test_rep_sg_ranks_a_group_with_no_metrics_below_one_with_metrics(tmp_path):
+    """Group 7 has blank medians, which is what a sequence_group whose
+    predictions all failed looks like. Group 2's composite is 0.4 - 0.05*6.0 =
+    0.1, and anything beats a row with nothing to score, so group 2 wins even
+    though its own numbers are poor."""
+    seq = fc.write_sequence_dir(tmp_path / "runs", "design_0_seq_0", agg_rows=[
+        fc.agg_row(sequence_group="7", outcome="no_reversion"),
+        fc.agg_row_for("no_reversion", steered_ra=6.0, steered_tj=0.4,
+                        sequence_group="2"),
+    ])
+    assert cohort._rep_sg_for_outcomes(seq, {}) == "2"
+    assert within._rep_sg(seq, {}) == "2"
+
+
+@pytest.mark.logic
+def test_load_seed_outcomes_skips_a_sequence_with_no_representative_group(
+        tmp_path):
+    """No representative group means no way to choose which three of the nine
+    seeds the heatmap row is about, so the sequence contributes no row."""
+    runs = tmp_path / "runs"
+    fc.write_sequence_dir(runs, "design_0_seq_0", agg_rows=[],
+                           seed_rows=fc.three_seeds(stage="steering",
+                                                    outcome="pass"))
+    cross = tmp_path / "cross_sequence_summary.csv"
+    fc.write_cross_summary(cross, [])
+    assert cohort.load_seed_outcomes(runs, cross) == ({}, {})
+
+
+@pytest.mark.logic
+def test_load_seed_outcomes_skips_a_sequence_with_no_per_seed_file(tmp_path):
+    """The aggregates exist but the per-seed file does not, which is what a run
+    interrupted between the two writes looks like."""
+    runs = tmp_path / "runs"
+    fc.write_sequence_dir(runs, "design_0_seq_0", agg_rows=[
+        fc.agg_row_for("no_reversion", steered_ra=2.0, steered_tj=0.70)])
+    cross = tmp_path / "cross_sequence_summary.csv"
+    fc.write_cross_summary(cross, [])
+    assert cohort.load_seed_outcomes(runs, cross) == ({}, {})
+
+
+@pytest.mark.logic
+def test_load_seed_outcomes_skips_a_sequence_with_only_the_cold_start_row(
+        tmp_path):
+    """The cold-start baseline has no sequence_group, so it belongs to no group
+    and a sequence carrying nothing else has no seeds to show."""
+    runs = tmp_path / "runs"
+    fc.write_sequence_dir(runs, "design_0_seq_0", agg_rows=[
+        fc.agg_row_for("no_reversion", steered_ra=2.0, steered_tj=0.70)],
+        seed_rows=[fc.cold_start_baseline_row(9.0)])
+    cross = tmp_path / "cross_sequence_summary.csv"
+    fc.write_cross_summary(cross, [])
+    assert cohort.load_seed_outcomes(runs, cross) == ({}, {})
+
+
+@pytest.mark.logic
+def test_load_seed_outcomes_treats_an_unparsable_seed_index_as_zero(tmp_path):
+    """The seed index only orders the cells within a row, so a blank one is
+    read as 0 rather than dropping a seed whose fate is known."""
+    runs = tmp_path / "runs"
+    fc.write_sequence_dir(runs, "design_0_seq_0", agg_rows=[
+        fc.agg_row_for("no_reversion", steered_ra=2.0, steered_tj=0.70)],
+        seed_rows=[fc.seed_row(stage="steering", outcome="pass",
+                                seed_index="")])
+    cross = tmp_path / "cross_sequence_summary.csv"
+    fc.write_cross_summary(cross, [])
+    seeds, _ = cohort.load_seed_outcomes(runs, cross)
+    assert seeds == {"design_0_seq_0": [("steering", "pass", 0)]}
+
+
+@pytest.mark.logic
+def test_load_seed_outcomes_composite_falls_back_to_the_reverted_side(tmp_path):
+    """cross_summary names the representative group but leaves its medians
+    blank, so the ranking composite has to come from aggregated_results.
+
+    The row's outcome is pose_collapses, so reversion ran and the reverted
+    prediction is the final one: 0.05 - 0.05*30.0 = -1.45. Taking the steered
+    side instead would give 0.60 and rank a collapsed sequence at the top of
+    the heatmap.
+    """
+    runs = tmp_path / "runs"
+    fc.write_sequence_dir(runs, "design_0_seq_0", agg_rows=[
+        fc.agg_row_for("pose_collapses", steered_ra=2.0, steered_tj=0.70,
+                        reverted_ra=30.0, reverted_tj=0.05,
+                        sequence_group="0")],
+        seed_rows=fc.three_seeds(stage="reversion", outcome="off_target"))
+    cross = tmp_path / "cross_sequence_summary.csv"
+    fc.write_cross_summary(cross, [fc.cross_row("design_0_seq_0",
+                                                 rep_sequence_group="0")])
+    _, composites = cohort.load_seed_outcomes(runs, cross)
+    assert composites["design_0_seq_0"] == pytest.approx(0.05 - 0.05 * 30.0)
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # Plot 1 — tier landscape
 # ═══════════════════════════════════════════════════════════════════════════
@@ -629,6 +750,26 @@ def test_plot_seed_outcomes_bars_draws(tmp_path):
 
 
 @pytest.mark.logic
+def test_plot_seed_outcomes_bars_omits_a_stage_no_seed_reached(tmp_path):
+    """Every seed here ended at steering, so cold-start and reversion have
+    nothing to stack.
+
+    A zero-height segment would still claim a legend entry, which reads as "the
+    run reached reversion and nothing survived" rather than "reversion never
+    ran". Only the stages present get a label, so the legend is the record of
+    which stages the run actually reached.
+    """
+    outcomes = {"design_0_seq_0": [("steering", "pass", i) for i in range(3)]}
+    out = tmp_path / "bars_one_stage.png"
+    with figures_kept() as figs:
+        assert cohort.plot_seed_outcomes_bars(
+            outcomes, {"design_0_seq_0": 0.6}, str(out)) is True
+        stage_legend = figs()[-1].axes[0].get_legend()
+        assert [t.get_text() for t in stage_legend.get_texts()] == ["Steering"]
+    assert_drawn(out)
+
+
+@pytest.mark.logic
 def test_plot_seed_outcomes_bars_writes_a_placeholder_with_no_seeds(tmp_path):
     out = tmp_path / "negsteer_seed_outcomes_bars.png"
     assert cohort.plot_seed_outcomes_bars({}, {}, str(out)) is False
@@ -682,6 +823,30 @@ def test_plot_ra_eff_vs_jaccard_draws_with_only_controls(tmp_path):
     }]
     out = tmp_path / "ra_controls_only.png"
     assert cohort.plot_ra_eff_vs_jaccard(rows, str(out)) is True
+    assert_drawn(out)
+
+
+@pytest.mark.logic
+def test_plot_ra_eff_vs_jaccard_marks_the_histogram_empty_for_an_unknown_tier(
+        tmp_path):
+    """The scatter and the histogram both enumerate tiers A, B, C and none, so
+    a row carrying any other tier label counts as data but lands in neither.
+
+    The figure then has a point count above zero, which skips the placeholder,
+    and no histogram series at all. The lower panel says "no data" and turns
+    its frame off rather than drawing empty axes that look like a real zero.
+    """
+    rows = [{
+        "mpnn_sequence": "design_0_seq_0", "row_type": "steered",
+        "cross_tier": "D",
+        "rep_ra_eff_vs_truth_median": "2.0", "rep_true_jaccard_median": "0.70",
+    }]
+    out = tmp_path / "ra_unknown_tier.png"
+    with figures_kept() as figs:
+        assert cohort.plot_ra_eff_vs_jaccard(rows, str(out)) is True
+        ax_hist = figs()[-1].axes[1]
+        assert [t.get_text() for t in ax_hist.texts] == ["no data"]
+        assert ax_hist.axison is False
     assert_drawn(out)
 
 
@@ -885,6 +1050,29 @@ def test_plot_mutation_impact_falls_back_when_the_reverted_set_is_blank(
 
 
 @pytest.mark.logic
+def test_plot_mutation_impact_ignores_a_sequence_with_no_composite(
+        tmp_path, monkeypatch):
+    """Each bar is the median composite of the sequences mutating that
+    position, so a sequence with no composite cannot contribute to one.
+
+    The second row here names a mutation at position 40 but has no Jaccard, so
+    position 40 gets no bar at all. Counting it as a zero would place a
+    position with no evidence at the bottom of the ranking rather than off it.
+    """
+    rows = steered_rows(1)
+    rows.append({
+        "mpnn_sequence": "design_1_seq_0", "row_type": "steered",
+        "rep_ra_eff_vs_truth_median": "2.0", "rep_true_jaccard_median": "",
+        "rep_outcome": "no_reversion",
+        "rep_steered_mutations_chimerax": "/A:40",
+    })
+    out = tmp_path / "mutation_impact_no_composite.png"
+    positions = _capture_bar_positions(monkeypatch)
+    assert cohort.plot_mutation_impact(rows, None, None, str(out)) is True
+    assert positions == [5]
+
+
+@pytest.mark.logic
 def test_plot_mutation_impact_draws_the_design_region_and_the_full_axis(tmp_path):
     """The design-region footprint is context, not data: steering mutations
     cannot fall there by construction. Two runs of positions exercise the
@@ -934,6 +1122,27 @@ def test_load_input_design_region_parses_comma_separated_positions(tmp_path):
     # The file lists only the design region, so its maximum is all the length
     # this plot can infer.
     assert pdb_length == 37
+
+
+@pytest.mark.logic
+def test_load_input_design_region_skips_an_empty_token(tmp_path):
+    """A trailing comma, which is what a hand-edited or machine-truncated list
+    leaves, must not become a position."""
+    p = tmp_path / "input_design_region.txt"
+    p.write_text("33,34,\n")
+    assert cohort._load_input_design_region(str(p)) == ({33, 34}, 34)
+
+
+@pytest.mark.logic
+def test_load_input_design_region_degrades_when_the_path_is_unreadable(
+        tmp_path, capsys):
+    """The path exists but is not a readable file, which is what a directory of
+    that name is. The mutation-impact plot still has to render, so the reader
+    warns and reports no shading rather than aborting the whole figure set."""
+    d = tmp_path / "input_design_region.txt"
+    d.mkdir()
+    assert cohort._load_input_design_region(str(d)) == (None, None)
+    assert "could not read" in capsys.readouterr().out
 
 
 @pytest.mark.logic
@@ -1035,3 +1244,60 @@ def test_main_returns_zero_on_an_empty_cohort(tmp_path, monkeypatch, capsys):
     ])
     assert cohort.main() == 0
     assert "nothing to plot" in capsys.readouterr().out.lower()
+
+
+@pytest.mark.logic
+def test_main_carries_on_when_the_seed_outcome_load_fails(
+        tmp_path, monkeypatch, capsys):
+    """The per-seed files are read for two of the seven figures, so a failure
+    there must cost those two and nothing else.
+
+    The failure is forced rather than constructed, because a malformed
+    raw_per_seed_results.csv is handled row by row and never raises.
+    """
+    paths = fc.cohort_tree(tmp_path)
+    outdir = tmp_path / "plots"
+
+    def exploding_load(*_a, **_k):
+        raise OSError("disk went away")
+
+    monkeypatch.setattr(cohort, "load_seed_outcomes", exploding_load)
+    monkeypatch.setattr(sys, "argv", [
+        "negsteer_plots.py",
+        "--csv", str(paths["cross_csv"]),
+        "--runs-dir", str(paths["runs_dir"]),
+        "--outdir", str(outdir),
+    ])
+    assert cohort.main() == 0
+    out = capsys.readouterr().out
+    assert "WARN: seed-outcomes load failed: disk went away" in out
+    assert_drawn(outdir / "negsteer_tier_landscape.png")
+
+
+@pytest.mark.logic
+def test_main_reports_a_failing_figure_and_still_builds_the_rest(
+        tmp_path, monkeypatch, capsys):
+    """One figure raising must not cost the other six.
+
+    Nextflow publishes a fixed figure list, so a stage that aborts partway
+    leaves the run with no diagnostics at all. main() names the failure and
+    keeps going, and the exit status stays 0 because the cohort data is fine.
+    """
+    paths = fc.cohort_tree(tmp_path)
+    outdir = tmp_path / "plots"
+
+    def exploding_plot(*_a, **_k):
+        raise ValueError("bad axis limits")
+
+    monkeypatch.setattr(cohort, "plot_tier_landscape", exploding_plot)
+    monkeypatch.setattr(sys, "argv", [
+        "negsteer_plots.py",
+        "--csv", str(paths["cross_csv"]),
+        "--runs-dir", str(paths["runs_dir"]),
+        "--outdir", str(outdir),
+    ])
+    assert cohort.main() == 0
+    out = capsys.readouterr().out
+    assert "FAILED: ValueError: bad axis limits" in out
+    assert not (outdir / "negsteer_tier_landscape.png").exists()
+    assert_drawn(outdir / "negsteer_ra_eff_vs_jaccard.png")
