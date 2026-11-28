@@ -17,13 +17,16 @@ installed once per site and called as a tool.
 
 ## Where everything lives
 
-This repository is the tool. Three siblings hold what was done with it:
+This repository is the tool. Two siblings hold everything else:
 
 | Repository | Holds |
 |---|---|
-| [`resurfacing-experiments`](https://github.com/joshuandwilliams/resurfacing-experiments) | the campaigns, their inputs and parameters, and the working notes |
-| [`receptor-resurfacing-analyses`](https://github.com/joshuandwilliams/receptor-resurfacing-analyses) | the twelve Chapter 5 analysis documents |
+| [`resurfacing-experiments`](https://github.com/joshuandwilliams/resurfacing-experiments) | the campaigns with their inputs and parameters, the twelve Chapter 5 analysis documents, and the working notes |
 | [`structure-negative-steering`](https://github.com/joshuandwilliams/structure-negative-steering) | the negative-steering engine, installed per site and called as a tool |
+
+The campaign run directories are in none of the three. They are roughly 4.5 GB
+for the AVR-PikF campaign alone and have never been tracked. The analyses
+resolve them through `$RECEPTOR_RUN_ROOT`.
 
 ## Status
 
@@ -41,13 +44,16 @@ All work is on `main`. It is the only branch. The `phase4-impl` and
 plans the remediation this codebase is going through.
 [`notes/upstream_parity_plan.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/upstream_parity_plan.md) covers the
 work to bring it in line with the engine repository.
-[`notes/things_to_fix.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/things_to_fix.md) lists the known defects
-that would change results.
+[`docs/known_defects.md`](docs/known_defects.md) lists eight known
+defects and six deliberate oddities that read like defects.  Each is verified
+against the code and pinned by a test, so none can change silently.
 
-`notes/SESSION_HANDOFF.md` and `notes/remediation_state.md` are per-session
-working documents rather than orientation. Both were last written in May 2026
-and describe an in-flight run, so read them for history, not for current
-state.
+[`notes/SESSION_HANDOFF.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/SESSION_HANDOFF.md)
+and
+[`notes/remediation_state.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/remediation_state.md)
+are per-session working documents rather than orientation. Both carry a
+2026-05-14 date and describe an in-flight run, so read them for history, not
+for current state.
 
 ## What the pipeline does
 

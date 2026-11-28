@@ -20,10 +20,14 @@ that `classify_seed` must return for it. The metric values are chosen to sit
 on the correct side of every threshold in extract_passing, so the expected
 classification is a property of the call site, not of the numbers.
 
-`passing_row` builds a passing_summary.csv row — the per-sequence file the
-cohort emitter reads, one directory per MPNN sequence.
+`passing_row` builds a passing_summary.csv row, the per-sequence file the
+cohort emitter and the cross-sequence aggregation both read. Its column set
+comes from `extract_passing.OUTPUT_FIELDS`, which is the code that writes the
+file, so a column this builder does not know is one production never writes.
 
-`cohort_tree` assembles all three into the runs/ layout the two scripts walk.
+`cohort_tree` assembles the first three into the runs/ layout the two scripts
+walk, and `write_passing_summary` writes one sequence's passing_summary.csv
+for them to read.
 
 Column names are taken from the committed reference set under
 tests/negative_steering/example_output_files/, never from docstrings. Each
@@ -33,8 +37,15 @@ cannot quietly invent a column that the production code would never read.
 from __future__ import annotations
 
 import csv
+import sys
 from pathlib import Path
 from typing import Dict, Iterable, List
+
+_BIN = Path(__file__).resolve().parents[2] / "bin"
+if str(_BIN) not in sys.path:
+    sys.path.insert(0, str(_BIN))
+
+from extract_passing import OUTPUT_FIELDS as PASSING_SUMMARY_COLUMNS  # noqa: E402
 
 # ── cross_sequence_summary.csv ───────────────────────────────────────────
 # Subset of the 63-column header in
@@ -163,13 +174,20 @@ _SEED_DEFAULTS: Dict[str, str] = {
 }
 
 # ── passing_summary.csv ──────────────────────────────────────────────────
-# Subset of the 47-column header in
-# example_output_files/.../runs/<seq>/passing_summary.csv, limited to the
-# columns cross_sequence_summary.aggregate reads when it picks a
-# representative row and scores it.  A column left out of the header comes out
-# blank in the cohort CSV, which is the same thing a real run with no value
-# for it produces.
-_PASSING_DEFAULTS: Dict[str, str] = {
+# The full header, taken from the module that writes the file rather than
+# restated here. The populated subset below is what decides a sequence's tier
+# and composite rank in the cross-sequence aggregation:
+#
+#   n_pass == n_seeds       tier A, so 3 of 3 is the default
+#   ra_eff / true_jaccard   the composite score, true_jaccard - 0.05 * ra_eff
+#   outcome                 which prediction counts as the sequence's final
+#
+# Every other column is blank, which is what the writer emits for a metric a
+# run did not produce.  passing_row() fills the confidence medians on top of
+# this, because a row read for its tier and a row read for its confidence flag
+# are the same row.
+_PASSING_DEFAULTS: Dict[str, str] = {col: "" for col in PASSING_SUMMARY_COLUMNS}
+_PASSING_DEFAULTS.update({
     "rank_by_composite_score": "1",
     "rank_by_ra_eff": "1",
     "cycle": "0",
@@ -177,17 +195,12 @@ _PASSING_DEFAULTS: Dict[str, str] = {
     "sequence_group": "0",
     "design": "initial",
     "n_seeds": "3",
-    "n_pass": "0",
+    "n_pass": "3",
     "outcome": "no_reversion",
-    "ra_eff_vs_truth_median": "",
-    "true_jaccard_median": "",
-    "weighted_jaccard_median": "",
-    "complex_plddt_median": "",
-    "ipae_median": "",
-    "pae_pass_frac_median": "",
-    "iptm_median": "",
+    "ra_eff_vs_truth_median": "2.0",
+    "true_jaccard_median": "0.80",
     "confidence_flag": "ok",
-}
+})
 
 # Metric blocks, one per outcome `classify_seed` can return. Each sits on the
 # stated side of every threshold in extract_passing (ra_eff < 5 Å, receptor
@@ -262,33 +275,59 @@ def cross_row(name: str, **overrides) -> Dict[str, str]:
     return _checked(_CROSS_DEFAULTS, overrides, "cross_row")
 
 
-def passing_row(*, n_pass: int, ra_eff: float = 2.0,
-                true_jaccard: float = 0.80, **overrides) -> Dict[str, str]:
-    """One passing_summary.csv row.
+# The confidence medians passing_row() adds on top of _PASSING_DEFAULTS.  Each
+# sits on the passing side of the matching threshold in
+# extract_passing._compute_confidence_flag, so the default row's
+# confidence_flag of "ok" follows from these numbers rather than being
+# asserted beside them.
+_PASSING_CONFIDENT = {
+    "weighted_jaccard_median": 0.80,
+    "complex_plddt_median": 0.92,
+    "ipae_median": 4.0,
+    "pae_pass_frac_median": 0.80,
+    "iptm_median": 0.72,
+}
 
-    `n_pass` against the row's n_seeds is what decides the sequence's tier, so
-    it is required rather than defaulted. The composite the cohort emitter
-    scores is `true_jaccard - 0.05 * ra_eff`, which for the defaults here is
+
+def passing_row(*, n_pass=3, ra_eff: float = 2.0,
+                true_jaccard: float = 0.80, **overrides) -> Dict[str, str]:
+    """One passing_summary.csv row, every OUTPUT_FIELDS column present.
+
+    The default is a tier-A sequence: 3 of 3 seeds passed, ra_eff 2.0 A and
+    true Jaccard 0.80, so a test that wants a different tier says so by naming
+    `n_pass`.  The composite the cohort emitter scores is
+    `true_jaccard - 0.05 * ra_eff`, which for the defaults is
     0.80 - 0.05 x 2.0 = 0.70.
+
+    `weighted_jaccard_median` follows `true_jaccard` unless overridden.  A row
+    whose true overlap moved and whose weighted overlap did not is not a shape
+    any run produces.
     """
-    return _checked(_PASSING_DEFAULTS, {
+    base = dict(_PASSING_CONFIDENT)
+    base["weighted_jaccard_median"] = true_jaccard
+    base.update({
         "n_pass": n_pass,
         "ra_eff_vs_truth_median": ra_eff,
         "true_jaccard_median": true_jaccard,
-        "weighted_jaccard_median": true_jaccard,
-        "complex_plddt_median": 0.92,
-        "ipae_median": 4.0,
-        "pae_pass_frac_median": 0.80,
-        "iptm_median": 0.72,
-        **overrides,
-    }, "passing_row")
+    })
+    base.update(overrides)
+    return _checked(_PASSING_DEFAULTS, base, "passing_row")
 
 
-def write_passing_summary(directory: Path, rows: List[Dict[str, str]]) -> Path:
-    """`<directory>/passing_summary.csv`, the per-sequence file the cohort
-    emitter reads. An empty row list writes a header-only file, which is what
-    a sequence whose every prediction failed the eligibility gate leaves."""
-    return write_csv(directory / "passing_summary.csv", rows, _PASSING_DEFAULTS)
+def write_passing_summary(target: Path, rows: List[Dict[str, str]]) -> Path:
+    """One sequence's passing_summary.csv, parents created.
+
+    `target` is either the file itself or the sequence directory holding it,
+    decided by the file name.  The two callers hold different halves of the
+    same path: the cohort emitter is handed a directory to walk, and the
+    aggregation is handed a file to read.
+
+    An empty row list writes a header-only file, which is what a sequence
+    whose every prediction failed the eligibility gate leaves on disk.
+    """
+    path = target if target.name == "passing_summary.csv" \
+        else target / "passing_summary.csv"
+    return write_csv(path, rows, PASSING_SUMMARY_COLUMNS)
 
 
 def agg_row(**overrides) -> Dict[str, str]:
