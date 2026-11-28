@@ -1,23 +1,25 @@
-"""Cover the receptor residue map and the motif metrics, including a known bug.
+"""Cover the receptor residue map and the motif metrics.
 
 `build_receptor_resnum_map` assigns each design atom an input residue number,
 and everything structural downstream is keyed off it: motif_rmsd, the
-per-region displacements, and the design-versus-fixed contact split.
+per-region displacements, the design-versus-fixed contact split, and
+`receptor_position_order`, which becomes the design region negative steering
+is allowed to mutate.
 
-Its docstring records a bug found on 2026-08-29. Only the TOTAL de novo budget
-is known from the design PDB, so the total has to be split across segments,
-and the split is a guess. It is exact when at most one segment has
-min_len != max_len. With two or more variable segments it is usually wrong and
-every residue after the first mis-sized segment is shifted.
+It works from the design PDB alone, which records only the TOTAL de novo
+length, so it has to divide that total across the gaps. The division is exact
+when at most one segment has min_len != max_len and a guess otherwise.
+Measured on the AVR-PikF campaigns, that guess misplaced design-region
+positions for 54 of 64 and 62 of 64 designs, and inflated motif RMSD to medians
+of 2.6 and 4.0 angstroms where RFdiffusion's own mapping gives 0.11 and 0.22.
+The retained scaffold had not moved.
 
-The measured consequence, from the same docstring: on the AVR-PikF campaign
-the auto-derived contigs had wrong lengths for 62 of 64 and 54 of 64 designs,
-inflating motif RMSD to 4.0 and 2.6 angstroms where RFdiffusion's own mapping
-gives 0.22 and 0.11. The retained scaffold had not moved at all.
-
-The test below demonstrates it rather than describing it. It is xfail because
-fixing it means publishing the .trb file RFdiffusion already writes, which is
-a pipeline change rather than a test change.
+**That is now the fallback, not the only route.** `bin/trb_mapping.py` reads
+the exact correspondence out of the .trb RFdiffusion writes beside each design,
+and `rfdiffusion_filter.resolve_receptor_resnum_map` prefers it whenever the
+file is present. The tests here cover this function as what it is: the route
+taken when no .trb exists, with its limit stated rather than demonstrated as a
+bug. `test_trb_mapping.py` covers the exact route on the same inputs.
 
 The per-region section covers the four anchoring cases
 `calc_motif_and_region_metrics` documents. Each one decides which input
@@ -243,26 +245,29 @@ def test_an_inverted_denovo_range_should_be_refused():
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Known bug recorded in build_receptor_resnum_map's own docstring, found "
-    "2026-08-29. With two or more variable-length de novo segments the "
-    "per-segment split is a guess, because only the total budget is "
-    "recoverable from the design PDB. Fixing it means publishing the .trb "
-    "RFdiffusion already writes, which carries sampled_mask and the exact "
-    "input-to-output correspondence. That is a pipeline change, not a test "
-    "change, so this demonstrates the bug rather than asserting a fix."))
-def test_two_variable_segments_split_the_budget_correctly():
-    """The design really has regions of 4 and 8, total 12.
+def test_two_variable_segments_still_split_the_budget_by_guessing():
+    """The guess cannot do this, and that is now a property rather than a bug.
 
-    Both segments declare 2-10, so the code cannot tell 4+8 from 6+6 and
-    distributes proportionally by max_len. Every residue after the first
-    mis-sized segment is then shifted, which is what inflated motif RMSD to
-    4.0 A on a scaffold that had not moved.
+    The design really has regions of 4 and 8, total 12. Both segments declare
+    2-10, so this function cannot tell 4+8 from 6+6 and distributes
+    proportionally by max_len. It is working from the design PDB alone, which
+    records only the total, so no arithmetic here can recover the split.
+
+    This used to be an xfail asserting [4, 8]. The fix was never going to come
+    from a better guess: it came from publishing the .trb RFdiffusion already
+    writes, which carries the exact correspondence.
+    `test_trb_mapping.py::test_two_variable_segments_map_exactly_from_the_trb`
+    asserts [4, 8] on this same design, and
+    `rfdiffusion_filter.resolve_receptor_resnum_map` prefers that route
+    whenever the file is there. This test pins what is left: the fallback, and
+    what it costs when it is taken.
     """
     rec = _atoms(32)            # 20 fixed + 12 de novo
     _map, meta = rf.build_receptor_resnum_map(
         rec, "A1-10/2-10/A11-20/2-10 B", "A")
-    assert meta["per_region_lengths"] == [4, 8]
+    assert meta["per_region_lengths"] == [6, 6]
+    assert sum(meta["per_region_lengths"]) == 12, \
+        "the total is recoverable from the PDB even when the split is not"
 
 
 # ── Motif metrics ────────────────────────────────────────────────────

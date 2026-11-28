@@ -61,9 +61,9 @@ plans the remediation this codebase is going through.
 work to bring it in line with the engine repository.
 [`docs/known_defects.md`](docs/known_defects.md) lists ten known defects and
 eight deliberate oddities that read like defects.  Each is verified against
-the code and pinned by a test, so none can change silently.  Nine are open.
-Defect 9 was fixed on 2026-11-28, and its entry is kept because every committed
-campaign ran with it.
+the code and pinned by a test, so none can change silently.  Eight are open.
+Defects 7 and 9 were fixed on 2026-11-28, and both entries are kept because
+every committed campaign ran with them.
 
 [`notes/SESSION_HANDOFF.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/SESSION_HANDOFF.md)
 and

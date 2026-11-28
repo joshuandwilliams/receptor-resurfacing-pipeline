@@ -639,6 +639,11 @@ workflow MAIN_PIPELINE {
 
     RFDIFFUSION_FILTER(
         RFDIFFUSION.out.design_pdbs,
+        // ifEmpty([]) so a run whose RFdiffusion wrote no .trb still reaches
+        // the filter.  It then falls back to guessing the de novo split, which
+        // docs/known_defects.md defect 7 shows is exact only when at most one
+        // segment carries a length range.
+        RFDIFFUSION.out.design_trbs.ifEmpty([]),
         rfdiff_pdb_ch,
         contigs_ch,
         hotspot_ch,

@@ -20,11 +20,11 @@ mistaken for a bug by the next reader.
 
 ## Why these are not fixed
 
-Nine of the ten are still open. Defect 9 is fixed, and the entry is kept
-because every committed campaign ran with it.
+Eight of the ten are still open. Defects 7 and 9 are fixed, and both entries
+are kept because every committed campaign ran with them.
 
-Seven of the ten change what a stage writes, which is why they are pinned
-rather than fixed: 1, 2, 3, 5, 6, 7 and 10. The AVR-PikF campaign's
+Six of the ten change what a stage writes, which is why they are pinned rather
+than fixed: 1, 2, 3, 5, 6 and 10. The AVR-PikF campaign's
 `passing_summary.csv`, `cross_sequence_summary.csv` and
 `rfdiffusion_metrics.json` are committed in
 [`resurfacing-experiments`](https://github.com/joshuandwilliams/resurfacing-experiments)
@@ -162,7 +162,7 @@ minutes later.
 
 Pinned by `tests/characterization/test_pipeline_correct_sequences.py::test_an_empty_segment_list_should_be_reported_as_an_error`.
 
-## 7. The de novo length split is a guess when more than one segment varies
+## 7. The de novo length split was a guess when more than one segment varied — FIXED 2026-11-28
 
 `bin/rfdiffusion_filter.py`, `build_receptor_resnum_map`
 Also `bin/pipeline_correct_sequences.py:455-467`, same arithmetic
@@ -234,12 +234,53 @@ unaffected on every one of these measures.
 Recorded in `build_receptor_resnum_map`'s docstring, found 2026-08-29. The
 design-region consequence was measured 2026-11-28.
 
-The fix is not a better guess. RFdiffusion already writes a `.trb` file
-carrying `sampled_mask` and the exact input-to-output correspondence, and the
-pipeline does not publish it. Publishing it removes the guess entirely. That
-is a change to `modules/`, not to `bin/`, which is why it is pinned here.
+### The fix
 
-Pinned by `tests/characterization/test_rfdiffusion_filter_mapping.py::test_two_variable_segments_split_the_budget_correctly`.
+Not a better guess. RFdiffusion already knows the answer and writes it down,
+and the pipeline was deleting it.
+
+`RFDIFFUSION` now emits `design_*.trb` and `RFDIFFUSION_FILTER` receives them.
+`bin/trb_mapping.py` reads the two keys
+`rfdiffusion/contigs.py::ContigMap.get_mappings` puts in the file:
+
+    con_ref_pdb_idx / con_hal_pdb_idx   the held residues, input and design
+                                        numbering, index for index
+    sampled_mask                        the realised contig, every segment at
+                                        its sampled length
+
+`resolve_receptor_resnum_map` prefers that route and falls back to the guess
+only when no `.trb` is there, which is the case for every design made before
+this change. Each design's `mapping_source` in `rfdiffusion_metrics.json` says
+which route produced its numbers, `filter_summary.json` carries the cohort
+split, and `--require-trb` turns the fallback off.
+
+Two independent derivations inside the file are cross-checked. The mapping
+comes from the pairs, which assume nothing about design-chain numbering. The
+region boundaries come from the mask, which is the only thing that separates
+two ADJACENT de novo segments, since in the design PDB they are one unbroken
+run of unheld residues. If the two disagree on the total, neither is used.
+
+Pinned by `tests/characterization/test_trb_mapping.py`, which asserts `[4, 8]`
+on the very design the guess reports as `[6, 6]`, and by
+`test_rfdiffusion_filter_mapping.py::test_two_variable_segments_still_split_the_budget_by_guessing`,
+which pins the fallback's limit so the contrast cannot rot.
+
+The fixture there is built to RFdiffusion's own layout rather than copied from
+a real file. No `.trb` survives in any run tree reachable from this machine,
+because the pipeline did not publish them and `clean_finished_run.sh` deletes
+`work/`. The layout is taken from `scripts/run_inference.py`, which is a plain
+`pickle.dump` of a dict, and corroborated by
+`analyses/02-design-region-novelty/trb_metrics.py` in `resurfacing-experiments`,
+which ran against real salvaged files and reads the same three keys the same
+way.
+
+### What is not fixed
+
+The committed campaign outputs. `crystal_auto3A_contig` and
+`crystal_auto5A_contig` still carry the guessed mapping, so their
+`rfdiffusion_metrics.json`, their design-region files and every figure drawn
+from them keep the numbers above until those runs are repeated.
+`crystal_full_test_contig` was always exact and needs nothing.
 
 ## 8. Only one of the two contig parsers validates the grammar
 
