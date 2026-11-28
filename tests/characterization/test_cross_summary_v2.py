@@ -404,35 +404,62 @@ def test_the_module_puts_its_own_directory_on_the_import_path():
     assert module.DesignCohort is csv2.DesignCohort
 
 
-# ── Defects pinned ───────────────────────────────────────────────────
+# ── Malformed arguments ──────────────────────────────────────────────
 
 @pytest.mark.logic
-def test_an_argument_with_an_empty_path_is_accepted_as_the_cwd(monkeypatch,
-                                                               tmp_path):
-    """Today's behaviour, pinned. "NAME=" yields Path(""), which is Path("."),
-    so the sequence is read from a directory. That fails as an unreadable
-    file and becomes an untiered stub row instead of being rejected as a
-    malformed argument."""
-    assert csv2._parse_passing_summary_arg("nameonly=", "parent") \
-        == ("nameonly", Path("."))
-    out = tmp_path / "cross.csv"
-    assert _run(monkeypatch, out, "--passing-summary", "nameonly=") == 0
-    _fields, rows = _rows(out)
-    assert [row["mpnn_sequence"] for row in rows] == ["nameonly"]
-    assert rows[0]["cross_tier"] == "none"
-
-
-@pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Defect: main() wraps _parse_passing_summary_arg in `except ValueError: "
-    "return 2`, but that helper cannot raise ValueError for any input -- "
-    "str.split never raises and Path() accepts the empty string -- so the "
-    "error branch is unreachable and a malformed --passing-summary argument "
-    "such as 'NAME=' is carried through as Path('.') and reported as an "
-    "untiered sequence. Not fixed here because bin/ is unchanged under a "
-    "characterization pass; the fix is for the helper to raise on an empty "
-    "name or an empty path so the existing handler fires."))
-def test_a_malformed_passing_summary_argument_should_be_refused(monkeypatch,
-                                                                tmp_path):
+def test_an_argument_with_an_empty_path_is_no_longer_read_as_the_cwd(
+        monkeypatch, tmp_path):
+    """Changed behaviour. "NAME=" used to yield Path(""), which is Path("."),
+    so the sequence was read from a directory, failed as an unreadable file
+    and was published as an untiered row. The helper now raises instead."""
+    with pytest.raises(ValueError) as exc:
+        csv2._parse_passing_summary_arg("nameonly=", "parent")
+    assert "nameonly=" in str(exc.value)
     out = tmp_path / "cross.csv"
     assert _run(monkeypatch, out, "--passing-summary", "nameonly=") == 2
+    assert not out.exists()
+
+
+@pytest.mark.logic
+def test_a_malformed_passing_summary_argument_should_be_refused(monkeypatch,
+                                                                tmp_path):
+    """A malformed argument is the caller's mistake, not a sequence that
+    failed, so it exits 2 rather than becoming a row that reads as one."""
+    out = tmp_path / "cross.csv"
+    assert _run(monkeypatch, out, "--passing-summary", "nameonly=") == 2
+
+
+@pytest.mark.logic
+def test_an_argument_with_an_empty_name_is_refused(monkeypatch, tmp_path,
+                                                   capsys):
+    """"=PATH" names no sequence, and a nameless row is one the cohort plots
+    and the triage list cannot index."""
+    out = tmp_path / "cross.csv"
+    arg = f"={tmp_path / 'design_0_seq_0' / 'passing_summary.csv'}"
+    assert _run(monkeypatch, out, "--passing-summary", arg) == 2
+    assert "both halves non-empty" in capsys.readouterr().err
+
+
+@pytest.mark.logic
+def test_a_wholly_empty_argument_is_refused(monkeypatch, tmp_path, capsys):
+    """An empty string is what an unset Nextflow variable interpolates to.
+    Path("") is Path("."), whose parent name is empty, so neither half of the
+    pair could be recovered from it."""
+    out = tmp_path / "cross.csv"
+    assert _run(monkeypatch, out, "--passing-summary", "") == 2
+    assert "expected [NAME=]PATH" in capsys.readouterr().err
+
+
+@pytest.mark.logic
+def test_a_bare_filename_with_no_parent_directory_is_refused(monkeypatch,
+                                                             tmp_path, capsys):
+    """Deriving the name from the parent of "passing_summary.csv" gives the
+    empty string, because the path has no parent directory to name. Reported
+    rather than carried through as a nameless sequence."""
+    with pytest.raises(ValueError) as exc:
+        csv2._parse_passing_summary_arg("passing_summary.csv", "parent")
+    assert "cannot derive a sequence name" in str(exc.value)
+    out = tmp_path / "cross.csv"
+    assert _run(monkeypatch, out,
+                "--passing-summary", "passing_summary.csv") == 2
+    assert "pass NAME=PATH instead" in capsys.readouterr().err
