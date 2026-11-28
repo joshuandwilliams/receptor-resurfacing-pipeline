@@ -114,7 +114,7 @@ def find_design_entry(metrics, design_id):
         # Also accept "design_3" matching a stored "design_3.pdb"
         # and vice versa via stem comparison.
         if key.endswith(".pdb") and key[:-4] == ids["bare"]:
-            return entry
+            return entry  # pragma: no cover - normalise_design_id makes with_pdb == bare + '.pdb', so this clause can only be true when the check above already matched
     # Not found — build a helpful error message listing what IS there.
     available = sorted(
         str(e.get("design") or e.get("name") or "?") for e in designs

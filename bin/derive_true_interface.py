@@ -79,7 +79,7 @@ def find_design_entry(metrics, design_id):
         if key in (ids["bare"], ids["with_pdb"]):
             return entry
         if key.endswith(".pdb") and key[:-4] == ids["bare"]:
-            return entry
+            return entry  # pragma: no cover - normalise_design_id makes with_pdb == bare + '.pdb', so this clause can only be true when the check above already matched
     available = sorted(
         str(e.get("design") or e.get("name") or "?") for e in designs
     )
