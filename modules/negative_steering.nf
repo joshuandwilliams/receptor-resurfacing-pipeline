@@ -92,6 +92,34 @@ process NEGSTEER_DERIVE_INDICES {
     echo "Derived index files for ${design_stem}:"
     ls -la ${design_stem}_design_region.txt ${design_stem}_true_interface.txt
     """
+
+    // The two formats differ and the difference matters.  The design
+    // region is 1-based and written as comma-separated ranges; the true
+    // interface is 0-based and written one index per line.  Both files
+    // are handed straight to `negsteer run`, so the stub keeps the real
+    // header comments and coordinate conventions.
+    //
+    // The true interface is a subset of the design region, which is what
+    // the real cross-check asserts on a resurfacing design.
+    stub:
+    def design_stem = design_pdb.baseName
+    """
+    {
+        printf '# derived from rfdiffusion_metrics.json\\n'
+        printf '# design: ${design_stem}\\n'
+        printf '# source field: per_design_design_residues (4 residues)\\n'
+        printf '# coordinate system: 1-based positional indices on the receptor chain\\n'
+        printf '3-6\\n'
+    } > ${design_stem}_design_region.txt
+
+    {
+        printf '# derived from rfdiffusion_metrics.json\\n'
+        printf '# design: ${design_stem}\\n'
+        printf '# source field: receptor_contact_residues (2 residues)\\n'
+        printf '# coordinate system: 0-based positional indices on the receptor chain\\n'
+        printf '3\\n4\\n'
+    } > ${design_stem}_true_interface.txt
+    """
 }
 
 
@@ -238,6 +266,84 @@ PYEOF
         exit 1
     fi
     """
+
+    // A per-sequence workdir in the shape the four real consumers walk.
+    // Each one discovers its input by name inside the directory, so the
+    // names below are the contract:
+    //
+    //   passing_summary.csv       cross_summary_v2.py globs for it
+    //   row_type.txt              tags the row as steered, not a control
+    //   aggregated_results.csv    negsteer_plots.py reads tier-none rows
+    //   raw_per_seed_results.csv  the within-sequence dispersion plots
+    //   cycle_0/plan.json         ground-truth and template resolution for
+    //                             compute_interface_metrics.py and
+    //                             extract_survivor_manifest.py
+    //   negsteer_result.json      the engine's output contract
+    //
+    // The CSV headers are trimmed to the columns those consumers key on.
+    // The real files carry sixty-odd columns each, and copying them here
+    // would make the stub a second place to maintain the schema.
+    stub:
+    """
+    mkdir -p ${seq_name}/inputs ${seq_name}/cycle_0
+
+    printf '>receptor\\n' > ${seq_name}/inputs/receptor.fasta
+    grep -A1 -i '^>receptor' ${mpnn_fasta} | tail -1 \\
+        >> ${seq_name}/inputs/receptor.fasta
+    printf '>effector\\n' > ${seq_name}/inputs/effector.fasta
+    grep -A1 -i '^>effector' ${mpnn_fasta} | tail -1 \\
+        >> ${seq_name}/inputs/effector.fasta
+
+    echo 'steered' > ${seq_name}/row_type.txt
+
+    # The canonical prediction and the effector template are the files
+    # EXTRACT_SURVIVOR_MANIFEST hands to the three orthogonal streams,
+    # so they have to be real files on disk, not just names in a CSV.
+    printf 'ATOM      1  CA  GLY ${receptor_chain}   1       0.000   0.000   0.000  1.00 90.00           C\\n' \\
+        > ${seq_name}/cycle_0/canonical_prediction.pdb
+    printf 'ATOM      2  CA  GLY ${effector_chain}   1       5.000   0.000   0.000  1.00 90.00           C\\nEND\\n' \\
+        >> ${seq_name}/cycle_0/canonical_prediction.pdb
+    printf 'data_stub\\n_entry.id stub\\n' > ${seq_name}/cycle_0/effector_template.cif
+
+    GT=\$(readlink -f ${design_pdb})
+    CANON=\$(readlink -f ${seq_name}/cycle_0/canonical_prediction.pdb)
+    CIF=\$(readlink -f ${seq_name}/cycle_0/effector_template.cif)
+
+    {
+        printf '{"ground_truth": "%s", "effector_template_cif": "%s",' "\$GT" "\$CIF"
+        printf ' "truth_receptor_chain": "${receptor_chain}",'
+        printf ' "truth_effector_chain": "${effector_chain}",'
+        printf ' "pred_receptor_chain": "${receptor_chain}",'
+        printf ' "pred_effector_chain": "${effector_chain}",'
+        printf ' "true_interface_idx": [3, 4], "skip_steering": false,'
+        printf ' "designs": []}\\n'
+    } > ${seq_name}/cycle_0/plan.json
+
+    {
+        printf 'rank_by_composite_score,cycle,design,canonical_pdb,n_seeds,'
+        printf 'n_pass,outcome,ra_eff_vs_truth_median,true_jaccard_median\\n'
+        printf '1,0,design_00,%s,1,1,steered,1.0,1.0\\n' "\$CANON"
+    } > ${seq_name}/passing_summary.csv
+
+    {
+        printf 'cycle,design,n_seeds,canonical_pdb,'
+        printf 'steered_ra_eff_vs_truth_median,steered_true_jaccard_median\\n'
+        printf '0,design_00,1,%s,1.0,1.0\\n' "\$CANON"
+    } > ${seq_name}/aggregated_results.csv
+
+    {
+        printf 'cycle,design,seed_index,status,pdb,'
+        printf 'steered_ra_eff_vs_truth,steered_true_jaccard\\n'
+        printf '0,design_00,0,ok,%s,1.0,1.0\\n' "\$CANON"
+    } > ${seq_name}/raw_per_seed_results.csv
+
+    printf '0\\n' > ${seq_name}/run_one_runtime_sec.txt
+
+    printf '{"name": "${seq_name}", "status": "ok", "n_pass": 1,' \\
+        > ${seq_name}/negsteer_result.json
+    printf ' "passing_summary": "passing_summary.csv"}\\n' \\
+        >> ${seq_name}/negsteer_result.json
+    """
 }
 
 
@@ -324,6 +430,45 @@ process NEGSTEER_CROSS_SEQUENCE {
     echo "Cross-sequence summary head:"
     head -5 cross_sequence_summary.csv || true
     """
+
+    // One row per staged workdir, so the row count is tied to the
+    // upstream fan-out and the controls appear alongside the steered
+    // sequences.
+    //
+    // main.nf's workflow.onComplete parses the PUBLISHED copy of this
+    // file in Groovy and looks up four columns by name — mpnn_sequence,
+    // row_type, rep_ipsae_min_median and rep_ra_eff_vs_truth_median.
+    // All four are written, and row_type comes from each workdir's
+    // row_type.txt sidecar rather than being hardcoded, so the control
+    // path through that check is exercised too.
+    //
+    // The two metric values sit on the safe side of
+    // controls_warning_ipsae_max and controls_warning_ra_eff_min, so
+    // both comparisons run and neither fires.  A stub that left them
+    // blank would skip the comparisons altogether.
+    stub:
+    """
+    {
+        printf 'mpnn_sequence,row_type,cross_tier,cross_rank_by_composite,'
+        printf 'cross_composite_score,rep_canonical_pdb,rep_n_seeds,rep_n_pass,'
+        printf 'rep_outcome,rep_ra_eff_vs_truth_median,rep_true_jaccard_median,'
+        printf 'rep_ipsae_min_median\\n'
+
+        rank=1
+        for d in ${per_sequence_workdirs}; do
+            [ -d "\$d" ] || continue
+            name=\$(basename "\$d")
+            rt='steered'
+            if [ -f "\$d/row_type.txt" ]; then
+                rt=\$(cat "\$d/row_type.txt")
+            fi
+            canon=\$(readlink -f "\$d/cycle_0/canonical_prediction.pdb")
+            printf '%s,%s,A,%s,1.0,%s,1,1,steered,9.9,1.0,0.1\\n' \\
+                "\$name" "\$rt" "\$rank" "\$canon"
+            rank=\$(( rank + 1 ))
+        done
+    } > cross_sequence_summary.csv
+    """
 }
 
 
@@ -401,6 +546,18 @@ process NEGSTEER_PLOTS {
             --input-design-region  ${input_design_region} \\
             --outdir               .
     """
+
+    // One file per plot in the script's catalogue.  The names must not
+    // collide with NEGSTEER_WITHIN_SEQUENCE_PLOTS, which publishes into
+    // the same plots/ directory under the same glob.
+    stub:
+    """
+    for p in tier_landscape seed_outcomes_heatmap seed_outcomes_bars \\
+             ra_eff_vs_jaccard filter_cascade controls_diagnostic \\
+             mutation_impact; do
+        : > negsteer_\${p}.png
+    done
+    """
 }
 
 
@@ -462,5 +619,16 @@ process NEGSTEER_WITHIN_SEQUENCE_PLOTS {
             --runs-dir          runs \\
             --cross-summary-csv ${cross_summary} \\
             --outdir            .
+    """
+
+    // One file per plot in the script's catalogue.  Distinct from
+    // NEGSTEER_PLOTS's seven names because both publish into plots/.
+    stub:
+    """
+    for p in per_seed_dispersion_overview per_seed_dispersion_grid \\
+             per_design_stage_trajectories weighted_vs_true_jaccard \\
+             composite_vs_confidence; do
+        : > negsteer_\${p}.png
+    done
     """
 }
