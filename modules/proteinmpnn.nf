@@ -44,6 +44,16 @@ process MPNN_FIXED_POSITIONS {
             --num_designs 1 \\
             --num_seqs ${params.num_seqs}
     """
+
+    // ProteinMPNN's fixed-positions JSONL shape, keyed by PDB stem then
+    // chain.  Nothing parses it under -stub-run, but it is also an input
+    // to MPNN_DESIGN_REGION_SCORE, so the file has to be a real JSONL
+    // line rather than empty.
+    stub:
+    """
+    printf '{"${design_pdb.baseName}": {"A": [1, 2, 7, 8, 9, 10], "B": []}}\\n' \\
+        > fixed_positions_${design_pdb.baseName}.jsonl
+    """
 }
 
 
@@ -84,6 +94,29 @@ process PROTEINMPNN {
             --fixed_positions_jsonl ${jsonl} \\
             --save_score 1 \\
             --seed 42
+    """
+
+    // The real layout is <stem>_mpnn/{seqs,scores}/.  SEQUENCE_CORRECTION's
+    // script copies $d/seqs/*.fa, so that subdirectory and extension are
+    // load-bearing even though the stub further downstream never reads
+    // the sequences themselves.  --save_score 1 writes scores/*.npz,
+    // which MPNN_DESIGN_REGION_SCORE reads, so a placeholder goes there
+    // too.
+    stub:
+    def pdb_stem = pdb.baseName
+    """
+    mkdir -p ${pdb_stem}_mpnn/seqs ${pdb_stem}_mpnn/scores
+
+    {
+        printf '>${pdb_stem}, score=1.0000, global_score=1.0000\\n'
+        printf 'GLKQKIVIKVAMEGNNC\\n'
+        for s in \$(seq 1 ${num_seqs}); do
+            printf '>T=${sampling_temp}, sample=%s, score=1.0000, global_score=1.0000\\n' "\$s"
+            printf 'GLKQKIVIKVAMEGNNC\\n'
+        done
+    } > ${pdb_stem}_mpnn/seqs/${pdb_stem}.fa
+
+    : > ${pdb_stem}_mpnn/scores/${pdb_stem}.npz
     """
 }
 
@@ -136,6 +169,48 @@ process SEQUENCE_CORRECTION {
             --num_designs ${num_designs} \\
             --num_seqs ${num_seqs}
     """
+
+    // The FASTA names are the load-bearing part.  main.nf's step 4a
+    // matches /^(design_\\d+)_seq_\\d+\$/ on them and silently drops
+    // anything else, so a stub that invented a naming scheme would walk
+    // the whole DAG with zero negative-steering tasks and still report
+    // success.  The names come from the staged MPNN directories, which
+    // trace back to the RFDiffusion design stems.
+    //
+    // Each FASTA carries a >receptor and an >effector record because
+    // that is what NEGSTEER_RUN_ONE splits on.
+    //
+    // seq indices start at 0, matching
+    // pipeline_correct_sequences.py's `design_{m}_seq_{n}`.
+    stub:
+    """
+    REC="${receptor_seq}"
+    EFF="${effector_seq}"
+
+    mkdir -p af2_fastas
+    : > mpnn_corrected.fasta
+
+    printf 'design,seq,mpnn_score,native_residues,designed_residues,num_changes,design_region_length_observed,design_region_spec,corrected_receptor,receptor_total_length\\n' \\
+        > sequence_metadata.csv
+
+    for d in ${mpnn_dirs}; do
+        [ -d "\$d" ] || continue
+        stem=\$(basename "\$d" | sed 's/_mpnn\$//')
+        idx=\$(printf '%s' "\$stem" | sed 's/^design_//')
+        for n in \$(seq 0 \$(( ${num_seqs} - 1 ))); do
+            name="\${stem}_seq_\${n}"
+            {
+                printf '>receptor\\n%s\\n' "\$REC"
+                printf '>effector\\n%s\\n' "\$EFF"
+            } > "af2_fastas/\${name}.fasta"
+
+            printf '>%s\\n%s\\n' "\$name" "\$REC" >> mpnn_corrected.fasta
+
+            printf '%s,%s,1.0,AAAA,CCCC,4,4,10-20,%s,%s\\n' \\
+                "\$idx" "\$n" "\$REC" "\${#REC}" >> sequence_metadata.csv
+        done
+    done
+    """
 }
 
 
@@ -170,6 +245,19 @@ process SEQUENCE_QC {
             --min-pct-identity ${min_pct_identity} \\
             --max-pct-identity ${max_pct_identity} \\
             --output-dir .
+    """
+
+    // Pass everything through.  qc_fastas/ is what main.nf lists to build
+    // the per-sequence fan-out when mpnn_top_n is zero, so the names have
+    // to survive the copy unchanged.
+    stub:
+    """
+    mkdir -p qc_fastas
+    cp ${af2_fastas_dir}/*.fasta qc_fastas/
+    cp ${metadata_csv} qc_metadata.csv
+    printf 'stub QC: %s sequence(s) in, %s out, 0 dropped\\n' \\
+        "\$(ls -1 ${af2_fastas_dir} | wc -l | tr -d ' ')" \\
+        "\$(ls -1 qc_fastas | wc -l | tr -d ' ')" > qc_report.txt
     """
 }
 
@@ -235,6 +323,16 @@ process MPNN_DESIGN_REGION_SCORE {
             --fixed-positions-dir fixed_collected \\
             --output-csv scored_metadata.csv
     """
+
+    // The real script appends one column to the QC metadata.  Doing the
+    // same here keeps the row count tied to the upstream fan-out, so a
+    // sequence lost earlier shows up as a missing row rather than as a
+    // fixed-size table that looks right whatever happened.
+    stub:
+    """
+    head -1 ${qc_metadata} | sed 's/\$/,design_region_score/' > scored_metadata.csv
+    tail -n +2 ${qc_metadata} | sed 's/\$/,1.5/' >> scored_metadata.csv
+    """
 }
 
 
@@ -264,6 +362,16 @@ process MPNN_CLUSTER {
         python ${cluster_script} \\
             --metadata-csv ${metadata} \\
             --output-csv mpnn_cluster_counts.csv
+    """
+
+    // One row per identity threshold, the shape MPNN_PLOTS's diversity
+    // panel reads.
+    stub:
+    """
+    {
+        printf 'identity_threshold,n_clusters,n_sequences\\n'
+        printf '0.5,1,1\\n0.7,1,1\\n0.9,1,1\\n'
+    } > mpnn_cluster_counts.csv
     """
 }
 
@@ -305,6 +413,14 @@ process MPNN_PLOTS {
             --receptor-seq "${receptor_seq}" \\
             --contigs "${contigs}"
     """
+
+    // One file per plot the real script renders.
+    stub:
+    """
+    for p in global_score design_region_score diversity aa_composition; do
+        : > mpnn_\${p}.png
+    done
+    """
 }
 
 
@@ -333,5 +449,25 @@ process MPNN_SELECT_TOP {
             --qc-metadata ${qc_metadata} \\
             --top-n ${top_n} \\
             --output-dir .
+    """
+
+    // Honour top_n rather than copying everything.  When top_n is below
+    // the cohort size this is the one stage that shrinks the fan-out, so
+    // a stub that ignored it would hide a selection step that silently
+    // dropped every sequence.
+    stub:
+    """
+    mkdir -p top_fastas
+    ls -1 ${qc_fastas_dir}/*.fasta | sort | head -${top_n} | while read -r f; do
+        cp "\$f" top_fastas/
+    done
+
+    head -1 ${qc_metadata} > top_metadata.csv
+    tail -n +2 ${qc_metadata} | head -${top_n} >> top_metadata.csv
+
+    printf 'stub selection: kept %s of %s sequence(s) at top_n=${top_n}\\n' \\
+        "\$(ls -1 top_fastas | wc -l | tr -d ' ')" \\
+        "\$(ls -1 ${qc_fastas_dir}/*.fasta | wc -l | tr -d ' ')" \\
+        > selection_report.txt
     """
 }
