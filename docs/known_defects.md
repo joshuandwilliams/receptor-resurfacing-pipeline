@@ -634,3 +634,21 @@ image.
 
 The count itself is a heavy-atom geometric criterion, N/O pairs within 3.5 A
 across the two chains, which the docstring states and attributes.
+
+## A ColabFold container is declared, never executed, and was never built
+
+`nextflow.config:65`, `bin/validate_params.py:403`
+
+`colabfold_container` is declared as a path and `validate_params` requires it
+to be a non-empty string. No process in `modules/`, `main.nf` or
+`resample_mpnn.nf` ever runs it. The only other mention is a comment at
+`main.nf:329` listing it among the containers declared in `nextflow.config`.
+
+The image does not exist on the cluster either. `singularity/ColabFold/` holds
+`colabfold.def` and nothing else, so it was never built, and the symlink the
+old checkout carried for it pointed at a file that is not there.
+
+Nothing breaks, because nothing opens the path and the validator only checks
+the string is non-empty. It costs a required parameter on every run and a
+dangling link in every install, which is how the install for this cluster came
+to have one until it was noticed on 2026-11-28.

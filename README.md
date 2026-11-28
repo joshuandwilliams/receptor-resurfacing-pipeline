@@ -59,7 +59,7 @@ All work is on `main`. It is the only branch. The `phase4-impl` and
 plans the remediation this codebase is going through.
 [`notes/upstream_parity_plan.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/upstream_parity_plan.md) covers the
 work to bring it in line with the engine repository.
-[`docs/known_defects.md`](docs/known_defects.md) lists ten defects and eight
+[`docs/known_defects.md`](docs/known_defects.md) lists ten defects and nine
 deliberate oddities that read like defects.  All ten defects were fixed on
 2026-11-28, and the entries are kept because every committed campaign ran with
 them, so a figure from an earlier run still carries whichever applied.  Each
