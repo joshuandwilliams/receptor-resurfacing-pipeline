@@ -216,32 +216,56 @@ def test_atoms_the_contig_does_not_account_for_become_a_design_region():
 
 
 @pytest.mark.logic
-def test_an_inverted_denovo_range_is_accepted_as_written():
-    """`1-0` is a typo: contig_spec refuses it outright. This parser has its
-    own grammar and reads it as min 1, max 0, which makes both segments
-    variable with a total maximum of zero. Today the split then falls back to
-    an even division, clamped up to each minimum, and the last segment takes
-    the rest: 1 and 4 out of a 5-atom budget.
+def test_an_inverted_denovo_range_is_refused():
+    """`1-0` is a typo, and it now fails the stage instead of being mapped.
+
+    This used to be an xfail. `_parse_receptor_segments` had its own grammar
+    and read `1-0` as min 1, max 0, which made both segments variable with a
+    total maximum of zero; the split then fell back to an even division
+    clamped up to each minimum and produced lengths [1, 4] for a contig that
+    cannot be satisfied at all. Since it now goes through `contig_spec`, the
+    same validation every other reader gets applies here too.
     """
-    rec = _atoms(25)
-    _map, meta = rf.build_receptor_resnum_map(
-        rec, "A1-10/1-0/A11-20/1-0 B", "A")
-    assert meta["per_region_lengths"] == [1, 4]
+    with pytest.raises(ValueError) as exc:
+        rf._parse_receptor_segments("A1-10/1-0/A11-20 B", "A")
+    assert "max_len" in str(exc.value) and "min_len" in str(exc.value)
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Defect, pinned rather than fixed: _parse_receptor_segments accepts an "
-    "inverted de novo range such as '1-0', which contig_spec.DeNovoSegment "
-    "rejects with 'max_len < min_len'. The two parsers read the same grammar "
-    "and only one validates it, so a typo in a hand-written contig reaches "
-    "the budget split and produces a mapping for a contig that cannot be "
-    "satisfied. Fixing it means raising from a parser the stage calls once "
-    "per design, which changes rfdiffusion_filter's failure behaviour, so it "
-    "is reported here instead."))
-def test_an_inverted_denovo_range_should_be_refused():
+def test_an_inverted_range_aborts_the_map_rather_than_guessing():
+    """And it propagates, so no design is mapped against a bad contig.
+
+    The contig is the same for every design, so failing on the first one is
+    the whole cohort failing fast. Before, 64 designs were each given a
+    mapping derived from a specification that could not be met.
+    """
     with pytest.raises(ValueError):
-        rf._parse_receptor_segments("A1-10/1-0/A11-20 B", "A")
+        rf.build_receptor_resnum_map(_atoms(25), "A1-10/1-0/A11-20/1-0 B", "A")
+
+
+@pytest.mark.logic
+def test_the_shared_parser_is_the_only_grammar():
+    """`_parse_receptor_segments` must agree with `contig_spec` on what is
+    valid, because they are now the same code path.
+
+    Asserted as a property rather than on a list of strings, so a new grammar
+    feature added to `contig_spec` cannot be accepted by one and refused by
+    the other.
+    """
+    import contig_spec
+    for contig in ("A1-10/5-15/A20-30 B", "A1-10/1-0/A20-30 B",
+                   "A7/5-5/A20-30 B", "A1-10/0/A20-30 B"):
+        spec_ok = True
+        try:
+            contig_spec.ContigSpec.from_string(contig)
+        except ValueError:
+            spec_ok = False
+        parser_ok = True
+        try:
+            rf._parse_receptor_segments(contig, "A")
+        except ValueError:
+            parser_ok = False
+        assert spec_ok == parser_ok, contig
 
 
 @pytest.mark.logic

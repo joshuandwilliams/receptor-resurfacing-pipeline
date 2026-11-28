@@ -289,47 +289,50 @@ def write_split_pdb(input_pdb_path, output_path, expected_rec_len, expected_eff_
 # ═══════════════════════════════════════════════════════════════════════════
 
 def _parse_receptor_segments(contigs, rec_chain):
-    """Parse the receptor block from contigs into segment descriptors.
+    """The receptor block's segments, as descriptors this module consumes.
 
-    Returns list of ('fixed', pdb_start, pdb_end) or ('denovo', min_len, max_len).
+    Returns a list of `("fixed", pdb_start, pdb_end)` and
+    `("denovo", min_len, max_len)`, in contig order, for the block whose chain
+    is `rec_chain`. A contig with no block for that chain returns `[]`, which
+    is how a caller distinguishes "not this chain's contig" from a parse
+    failure.
+
+    `contig_spec.ContigSpec` does the parsing. It is the only place the contig
+    grammar is written down, and until 2026-11-28 this function was a third
+    hand-rolled reader of it, splitting on `/` and calling `int()` itself. That
+    is why an inverted de novo range such as `1-0` reached the budget split
+    here while `contig_spec.DeNovoSegment` rejected it (defect 8). Going
+    through the shared parser removes the duplicate grammar and the missing
+    validation together.
+
+    So a malformed contig now raises ValueError from `ContigSpec.from_string`
+    rather than being silently reinterpreted. The contig is the same for every
+    design, so the first design aborts the stage and the message names the
+    segment, instead of 64 designs being mapped against a specification that
+    cannot be satisfied.
+
+    Chain selection is by `ContigChain.chain_id` rather than by testing whether
+    a segment's first character matches. The old test matched a de novo segment
+    in another chain's block whenever that chain's letter happened to lead,
+    which is the false positive its own comment warned about.
     """
-    blocks = contigs.split()
-    rec_block = None
-    for block in blocks:
-        # Check whether any segment in this block starts with the
-        # receptor chain letter.  Substring matching the whole block was
-        # rejected because it gives false positives for multi-letter
-        # chain IDs, or for chain letters appearing elsewhere.
-        for seg in block.split("/"):
-            seg = seg.strip()
-            if seg and seg[0].upper() == rec_chain.upper():
-                rec_block = block
-                break
-        if rec_block is not None:
-            break
-    if rec_block is None:
+    from contig_spec import ContigSpec, DeNovoSegment, FixedSegment  # noqa: E402
+
+    spec = ContigSpec.from_string(contigs)
+    chain = next((c for c in spec.chains
+                  if c.chain_id.upper() == str(rec_chain).upper()), None)
+    if chain is None:
         return []
 
     seg_descs = []
-    for seg in rec_block.split("/"):
-        seg = seg.strip()
-        if not seg or seg == "0":
-            continue
-        if seg[0].isalpha() and seg[0].upper() == rec_chain.upper():
-            rest = seg[1:]
-            if "-" in rest:
-                parts = rest.split("-")
-                seg_descs.append(("fixed", int(parts[0]), int(parts[1])))
-            else:
-                v = int(rest)
-                seg_descs.append(("fixed", v, v))
-        elif seg[0].isdigit():
-            if "-" in seg:
-                parts = seg.split("-")
-                seg_descs.append(("denovo", int(parts[0]), int(parts[1])))
-            else:
-                v = int(seg)
-                seg_descs.append(("denovo", v, v))
+    for seg in chain.segments:
+        # BreakSegment and PassthroughSegment carry no receptor residue range.
+        # `0` is RFdiffusion's chain break and a bare chain letter is another
+        # chain carried through, so neither contributes a descriptor.
+        if isinstance(seg, FixedSegment):
+            seg_descs.append(("fixed", seg.start, seg.end))
+        elif isinstance(seg, DeNovoSegment):
+            seg_descs.append(("denovo", seg.min_len, seg.max_len))
     return seg_descs
 
 
@@ -450,7 +453,13 @@ def build_receptor_resnum_map(rec_atoms, contigs, rec_chain):
                     if total_max > 0:
                         alloc = round(remaining_for_var * desc[2] / total_max)
                     else:
-                        alloc = remaining_for_var // len(var_len_segs)
+                        # var_len_segs holds only segments with
+                        # min_len != max_len, and DeNovoSegment enforces
+                        # 0 <= min_len <= max_len, so every one has
+                        # max_len >= 1 and total_max >= 1.  The inverted range
+                        # 1-0 used to reach here and is now refused at parse,
+                        # which is why this became unreachable.
+                        alloc = remaining_for_var // len(var_len_segs)  # pragma: no cover - total_max >= 1 once DeNovoSegment validates the range
                     alloc = max(desc[1], min(desc[2], alloc))
                     alloc = min(alloc, remaining_for_var - allocated)
                     denovo_actual_lens[seg_idx] = alloc
