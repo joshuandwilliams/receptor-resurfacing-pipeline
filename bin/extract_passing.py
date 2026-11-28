@@ -55,6 +55,7 @@ Usage
 
 import argparse
 import csv
+import math
 import os
 import sys
 from collections import Counter
@@ -190,6 +191,14 @@ def _compute_confidence_flag(
     TYPICAL prediction fails the confidence filter.  Single rogue seeds
     are ignored.
 
+    Returns "ok" when nothing trips, the single trigger when one does,
+    and "multiple" when more than one does.  The triggers are
+    low_pass_frac, low_iptm, low_plddt and high_ipae for a median that
+    falls the wrong side of its threshold, and unmeasured_pass_frac,
+    unmeasured_iptm, unmeasured_plddt and unmeasured_ipae for a median
+    that is nan.  A nan is reported rather than ignored, so a metric
+    nobody could measure never reads as a confident prediction.
+
     Thresholds default to PipelineInternalThresholds.default(), which
     replaced hard-coded 0.10/0.30/0.70/15.0 literals.  Callers can pass
     explicit values to override."""
@@ -216,27 +225,39 @@ def _compute_confidence_flag(
             iptm_min = iptm_min if iptm_min is not None else 0.30
             complex_plddt_min = complex_plddt_min if complex_plddt_min is not None else 0.70
             ipae_max = ipae_max if ipae_max is not None else 15.0
+    # One row per check: the column, the value used when the column is
+    # absent, whether the threshold is a minimum or a maximum, the
+    # threshold, the trigger a median the wrong side of it raises, and the
+    # trigger a nan raises.  Driving all four from one table applies the
+    # nan rule once rather than four times.
+    checks = (
+        ("pae_pass_frac_median", 1, "min", pass_frac_min,
+         "low_pass_frac", "unmeasured_pass_frac"),
+        ("iptm_median", 1, "min", iptm_min,
+         "low_iptm", "unmeasured_iptm"),
+        ("complex_plddt_median", 1, "min", complex_plddt_min,
+         "low_plddt", "unmeasured_plddt"),
+        ("ipae_median", 0, "max", ipae_max,
+         "high_ipae", "unmeasured_ipae"),
+    )
     triggers = []
-    try:
-        if float(out.get("pae_pass_frac_median", 1)) < pass_frac_min:
-            triggers.append("low_pass_frac")
-    except (ValueError, TypeError):
-        pass
-    try:
-        if float(out.get("iptm_median", 1)) < iptm_min:
-            triggers.append("low_iptm")
-    except (ValueError, TypeError):
-        pass
-    try:
-        if float(out.get("complex_plddt_median", 1)) < complex_plddt_min:
-            triggers.append("low_plddt")
-    except (ValueError, TypeError):
-        pass
-    try:
-        if float(out.get("ipae_median", 0)) > ipae_max:
-            triggers.append("high_ipae")
-    except (ValueError, TypeError):
-        pass
+    for column, absent_value, direction, threshold, bound_trigger, nan_trigger in checks:
+        try:
+            value = float(out.get(column, absent_value))
+        except (ValueError, TypeError):
+            # A value float() will not take is skipped, as it always was.
+            # There is no number to compare it against.
+            continue
+        if math.isnan(value):
+            # nan compares False against every threshold, so a nan median
+            # used to raise no trigger at all and the row read as "ok".
+            # A metric nobody could measure is not evidence of
+            # confidence, so it gets a trigger of its own.
+            triggers.append(nan_trigger)
+        elif direction == "min" and value < threshold:
+            triggers.append(bound_trigger)
+        elif direction == "max" and value > threshold:
+            triggers.append(bound_trigger)
     if not triggers:
         return "ok"
     if len(triggers) == 1:

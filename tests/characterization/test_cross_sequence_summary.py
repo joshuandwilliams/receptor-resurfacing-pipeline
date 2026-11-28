@@ -718,24 +718,17 @@ def test_a_nan_metric_must_not_be_ranked_as_passing():
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Known defect, reported rather than fixed: the rank keys in "
-    "_assign_cross_ranks end in id(rec), so tied records are ordered by "
-    "heap address instead of input order.  Fixing it would change "
-    "committed cross_sequence_summary.csv output."))
 def test_tied_cross_ranks_must_not_depend_on_object_identity():
     """Three exactly-tied records should rank by input order, every time.
 
-    `_composite_rank_key` returns `(tier_order, -comp, id(rec))` and
-    `_ra_rank_key` returns `(tier_order, ra, id(rec))`.  `sorted` is
-    already stable, so the `id(rec)` component adds nothing but
-    non-determinism: for an exact tie it orders the records by heap
-    address, which depends on allocation history rather than on the input.
+    Both rank keys end in the record's index in `records`, which is the
+    input order.  They used to end in `id(rec)`, the object's memory
+    address, so an exact tie was resolved by allocation history.
 
     Each cohort below is built with the dicts ALLOCATED in a different
-    order and then assembled into the SAME input order, so a correct
-    implementation must give the same rank to the same sequence all three
-    times.  It does not: the ranks follow the allocation order.
+    order and then assembled into the SAME input order.  The ranks are
+    identical all three times, so allocation history no longer reaches
+    the output.
     """
     def cohort(allocation_order):
         built = {name: _record(name, "A", "2.0", "0.80")
@@ -754,6 +747,39 @@ def test_tied_cross_ranks_must_not_depend_on_object_identity():
     assert observed[0] == observed[1] == observed[2], (
         f"tied ranks varied within one process: {observed}")
     assert observed[0] == {"s1": 1, "s2": 2, "s3": 3}
+
+
+@pytest.mark.logic
+def test_a_tied_ra_eff_rank_follows_input_order():
+    """Three records tied on ra_eff rank 1, 2, 3 in the order given.
+
+    `cross_rank_by_ra_eff` shares the tie-break with the composite rank.
+    The three records below carry the same ra_eff and the same tier, so
+    only the input order can separate them.
+    """
+    first = _record("first", "A", "2.0", "0.80")
+    second = _record("second", "A", "2.0", "0.80")
+    third = _record("third", "A", "2.0", "0.80")
+    css._assign_cross_ranks([third, first, second])
+    assert third["cross_rank_by_ra_eff"] == 1
+    assert first["cross_rank_by_ra_eff"] == 2
+    assert second["cross_rank_by_ra_eff"] == 3
+
+
+@pytest.mark.logic
+def test_a_control_row_does_not_shift_the_input_order_tie_break():
+    """A control sitting between two tied steered rows keeps them 1 and 2.
+
+    The tie-break index counts positions in the whole input list, not
+    positions among the scored records.  A skipped row therefore leaves a
+    gap in the index, and a gap must not change the relative order.
+    """
+    early = _record("early", "A", "2.0", "0.80")
+    control = _record("ctl", "A", "1.0", "0.99", row_type="control_scrambled")
+    late = _record("late", "A", "2.0", "0.80")
+    css._assign_cross_ranks([early, control, late])
+    assert early["cross_rank_by_composite"] == 1
+    assert late["cross_rank_by_composite"] == 2
 
 
 # ── scored_metadata join ────────────────────────────────────────────

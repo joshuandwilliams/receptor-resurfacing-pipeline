@@ -55,14 +55,9 @@ packages = []
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-# One exclusion.  scripts/pipeline_intro_for_students.ipynb is a teaching
-# notebook, nothing imports it, and a notebook's cell order makes I001 and
-# F811 meaningless, so it is not linted.
-#
-# The list was three entries.  `experiments` and the Colab-era RFDiffusion
-# notebook have both moved to resurfacing-experiments, so excluding paths that
-# no longer exist here only hid that the move was incomplete.
-exclude = ["scripts/pipeline_intro_for_students.ipynb"]
+# Nothing is excluded.  The list held three entries and is now empty: all three
+# were notebooks or directories that have moved to resurfacing-experiments.
+# Every Python file this repository ships is linted.
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]

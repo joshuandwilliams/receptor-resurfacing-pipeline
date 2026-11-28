@@ -334,20 +334,16 @@ def test_a_dockq_failure_blanks_the_metrics_and_records_the_reason(monkeypatch, 
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Known defect, reported rather than fixed: DockQ returning nan for a "
-    "metric leaves the column blank and dockq_failures empty, so main() "
-    "counts the row as fully populated.  Emitting a token would change the "
-    "dockq_failures column of committed "
-    "cross_sequence_summary_with_interface_metrics.csv output."))
 def test_a_nan_metric_must_not_be_reported_as_a_success(monkeypatch, tmp_path):
-    """A blank irmsd with no failure token is indistinguishable from a
-    metric that was never requested.
+    """A blank metric always carries a reason in dockq_failures.
 
     `_run_dockq` substitutes nan for any key DockQ omits, and `process_row`
-    turns nan into an empty string without adding a reason. The row then
-    reads as a clean success in the stage's "N rows fully populated" count
-    while carrying no measurement at all.
+    used to turn nan into an empty string without adding a reason. The row
+    then read as a clean success in the stage's "N rows fully populated"
+    count while carrying no measurement at all.
+
+    DockQ returns an empty result dict below, so all three metrics are
+    nan and all three are named.
     """
     gt = tmp_path / "truth.pdb"
     complex_pdb(gt)
@@ -355,8 +351,30 @@ def test_a_nan_metric_must_not_be_reported_as_a_success(monkeypatch, tmp_path):
     _install_fake_dockq(monkeypatch, results={("A", "B"): {}})
 
     out = cim.process_row(_row(tmp_path), str(tmp_path / "runs" / "*"), "A", "B")
-    assert out["irmsd"] == ""
-    assert out["dockq_failures"] != ""
+    assert out["irmsd"] == out["fnat"] == out["dockq"] == ""
+    assert out["dockq_failures"] == ("dockq_metric_is_nan:irmsd,"
+                                     "dockq_metric_is_nan:fnat,"
+                                     "dockq_metric_is_nan:dockq")
+
+
+@pytest.mark.logic
+def test_a_single_nan_metric_is_named_and_the_others_survive(monkeypatch, tmp_path):
+    """DockQ omits fnat, so fnat alone is blank and flagged.
+
+    irmsd and dockq still carry their formatted numbers, so one missing
+    metric does not cost the two that were measured.
+    """
+    gt = tmp_path / "truth.pdb"
+    complex_pdb(gt)
+    _workdir_with_plan(tmp_path, "design_1_seq_1", {"ground_truth": str(gt)})
+    partial = {k: v for k, v in _GOOD_RESULT.items() if k != "fnat"}
+    _install_fake_dockq(monkeypatch, results={("A", "B"): partial})
+
+    out = cim.process_row(_row(tmp_path), str(tmp_path / "runs" / "*"), "A", "B")
+    assert out["irmsd"] == "1.234"
+    assert out["dockq"] == "0.7655"
+    assert out["fnat"] == ""
+    assert out["dockq_failures"] == "dockq_metric_is_nan:fnat"
 
 
 # ── The weighted pair map ────────────────────────────────────────────

@@ -2,8 +2,8 @@
 
 Canonical inputs for `test_orthogonal_metrics.nf`. Two per-sequence
 workdirs from the discovery run plus a trimmed
-`cross_sequence_summary.csv`, with all absolute HPC paths rewritten to
-the local staging location by `scripts/rewrite_fixture_paths.py`.
+`cross_sequence_summary.csv`, with all absolute cluster paths rewritten to
+the local staging location.
 
 ## Layout
 
@@ -86,13 +86,16 @@ These exclusion patterns were applied when building the source tarball:
 
 ## Path-rewriting
 
-The discovery-run outputs contain absolute HPC paths in
-`cycle_0/plan.json` and the cohort CSV. `scripts/rewrite_fixture_paths.py`
-(stdlib-only, idempotent) was applied at staging time to rewrite those
-to the local Mac/repo paths. If you re-pull the fixture from HPC, re-run:
+The discovery-run outputs contain absolute cluster paths in
+`cycle_0/plan.json` and the cohort CSV. A stdlib-only, idempotent rewriter was
+applied at staging time to point those at the local checkout. It hardcoded one
+cluster's `/hpc-home/` layout, so it now lives in
+[`resurfacing-experiments`](https://github.com/joshuandwilliams/resurfacing-experiments)
+at `scripts/maintainer/rewrite_fixture_paths.py`. To re-stage this fixture from
+a cluster, run it from there:
 
 ```bash
-python3 scripts/rewrite_fixture_paths.py \
+python3 .../scripts/maintainer/rewrite_fixture_paths.py \
     --staged-runs-dir tests/orthogonal_metrics/data/negsteer_run/runs \
     --cross-csv       tests/orthogonal_metrics/data/negsteer_run/cross_sequence_summary.csv \
     --design-pdbs-dir tests/negative_steering/data/design_pdbs \

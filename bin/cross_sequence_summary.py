@@ -587,9 +587,12 @@ def _read_row_type_sidecar(source_path: Path) -> str:
 
 def _assign_cross_ranks(records: List[Dict]) -> None:
     """Compute and stamp cross_rank_by_composite / cross_rank_by_ra_eff in place."""
-    scored_ra = []       # list of (ra_eff_value, rec) for ra-eff rank
-    scored_composite = []  # list of (composite_value, rec) for composite rank
-    for rec in records:
+    # Each entry carries the record's index in `records` as well as its
+    # score.  That index is the input order, and it is what breaks an
+    # exact tie below.
+    scored_ra = []       # list of (ra_eff_value, input_idx, rec)
+    scored_composite = []  # list of (composite_value, input_idx, rec)
+    for input_idx, rec in enumerate(records):
         if rec.get("row_type", "steered") != "steered":
             continue
         rep_cols = {
@@ -605,34 +608,34 @@ def _assign_cross_ranks(records: List[Dict]) -> None:
             comp = _composite_score(rep_cols)
             if comp is not None:
                 rec["cross_composite_score"] = f"{comp:.6f}"
-                scored_composite.append((comp, rec))
+                scored_composite.append((comp, input_idx, rec))
             ra = _try_float(rep_cols["ra_eff_vs_truth_median"])
             if ra is not None:
-                scored_ra.append((ra, rec))
+                scored_ra.append((ra, input_idx, rec))
 
     # Assign cross-composite ranks.  Tier first (A before B before C),
     # then descending score.  A tier B record with a slightly higher
     # raw composite still ranks below every tier A record.
     def _composite_rank_key(item):
-        comp, rec = item
+        comp, input_idx, rec = item
         tier_order = _TIER_ORDER[rec["cross_tier"]]
         # Negate composite so higher composites come first within a
-        # tier.  id(rec) is only a final tie-break.  It is arbitrary
-        # rather than input order, so an exact tie can swap between
-        # runs.
-        return (tier_order, -comp, id(rec))
+        # tier.  input_idx is the final tie-break.  It is the record's
+        # position in the input, so an exact tie resolves the same way
+        # on every rerun over the same input.
+        return (tier_order, -comp, input_idx)
     scored_composite.sort(key=_composite_rank_key)
-    for rank_idx, (_, rec) in enumerate(scored_composite, start=1):
+    for rank_idx, (_, _, rec) in enumerate(scored_composite, start=1):
         rec["cross_rank_by_composite"] = rank_idx
 
     # Assign cross-ra-eff ranks.  Tier first, then ra_eff ascending
-    # (lower is better).
+    # (lower is better), then input order for an exact tie.
     def _ra_rank_key(item):
-        ra, rec = item
+        ra, input_idx, rec = item
         tier_order = _TIER_ORDER[rec["cross_tier"]]
-        return (tier_order, ra, id(rec))
+        return (tier_order, ra, input_idx)
     scored_ra.sort(key=_ra_rank_key)
-    for rank_idx, (_, rec) in enumerate(scored_ra, start=1):
+    for rank_idx, (_, _, rec) in enumerate(scored_ra, start=1):
         rec["cross_rank_by_ra_eff"] = rank_idx
 
 
