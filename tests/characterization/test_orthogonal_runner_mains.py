@@ -480,12 +480,19 @@ def test_an_interface_on_a_structure_that_is_not_there_is_reported(tmp_path):
 # ── Biophysical: buried surface area ─────────────────────────────────
 
 @pytest.mark.logic
-@pytest.mark.skipif(_HAS_FREESASA, reason="freesasa is installed, so the "
-                                          "import-failure branch is unreachable")
-def test_freesasa_not_being_installed_is_a_token_not_a_crash(tmp_path):
+def test_freesasa_not_being_installed_is_a_token_not_a_crash(tmp_path, monkeypatch):
     """BSA is one of the two gating orthogonal metrics. Without FreeSASA the
     row must come back with a blank bsa and a named reason, because the merge
-    step turns a blank into bsa_missing and gates the design out."""
+    step turns a blank into bsa_missing and gates the design out.
+
+    `None` in `sys.modules` is CPython's own way of marking a module as
+    unimportable, so `import freesasa` raises ImportError from inside
+    `_compute_bsa` whether or not the real package is installed. This used to
+    be `skipif(_HAS_FREESASA)`, which made coverage of the import-failure
+    branch depend on freesasa being ABSENT from the environment: installing it
+    silently took `run_biophysical_metrics.py` off 100% and failed the gate.
+    """
+    monkeypatch.setitem(sys.modules, "freesasa", None)
     p = _np_pdb(tmp_path / "c.pdb", [("N", (0, 0, 0))], [("O", (0, 0, 3.0))])
     bsa, err = bio._compute_bsa(p, "A", "B")
     assert bsa is None
