@@ -181,11 +181,58 @@ residue after the first mis-sized segment is shifted, and everything keyed off
 the residue map shifts with it: `motif_rmsd`, the per-region displacements,
 and the design-versus-fixed contact split.
 
-**This one has been measured.** On the AVR-PikF campaign the auto-derived
-contigs gave wrong lengths for 62 of 64 and 54 of 64 designs, inflating motif
-RMSD to 4.0 and 2.6 Å where RFdiffusion's own mapping gives 0.22 and 0.11 Å.
-The retained scaffold had not moved at all. Recorded in
-`build_receptor_resnum_map`'s docstring, found 2026-08-29.
+**This one has been measured**, and the damage scales with how many segments
+carry a length range rather than a fixed length. Each run's designs compared
+against their own `.trb`:
+
+| Run | Variable segments | Designs mis-mapped | Motif RMSD reported | true |
+|---|---|---|---|---|
+| `crystal_full_test_contig` | 1 | 0 / 64 | 0.074 Å | 0.074 Å |
+| `crystal_auto3A_contig` | 3 | 54 / 64 | 2.632 Å | 0.106 Å |
+| `crystal_auto5A_contig` | 4 | 62 / 64 | 4.006 Å | 0.219 Å |
+
+Medians, from `analyses/02-design-region-novelty/data/<run>.trb_corrected.json`
+in `resurfacing-experiments`. The Chapter 5 campaign is the clean one:
+`A1-32/10-20/A46-72/6-6 B` has exactly one variable segment, since the `6-6`
+is a fixed length, so the total pins it.
+
+### The reported RMSD is not where the cost lands
+
+`motif_rmsd` is written into `rfdiffusion_metrics.json` and printed. It gates
+nothing. The only gate in that stage is `min_hotspot_frac`, every one of these
+runs set it to 0.0, and both auto runs' `filter_summary.json` reads
+`"n_filtered": 0`. So no design was ever discarded on a wrong number.
+
+The cost is that the same shifted map decides **which positions negative
+steering may mutate**:
+
+    build_receptor_resnum_map
+      → receptor_position_order in rfdiffusion_metrics.json
+      → derive_design_region.py
+      → <design>_design_region.txt
+      → negsteer run --design-region
+
+Comparing the `_design_region.txt` files those runs actually wrote against
+their own `.trb`:
+
+| Run | Right COUNT of positions | Right SET of positions | Mean misplaced |
+|---|---|---|---|
+| `crystal_full_test_contig` | 64 / 64 | 64 / 64 | — |
+| `crystal_auto3A_contig` | 64 / 64 | 10 / 64 | 6.3 |
+| `crystal_auto5A_contig` | 64 / 64 | 2 / 64 | 8.0 |
+
+The count is always right, because the total is recoverable. The identity is
+not. The worst case, `crystal_auto5A_contig` design_16, had 16 positions
+misplaced: 8 retained-scaffold positions were offered to negative steering for
+mutation, and 8 genuinely de novo positions were protected from it.
+
+So for those two runs the engine was pointed at partly the wrong residues. It
+was allowed to mutate scaffold it was meant to hold, and blocked from
+redesigning positions it was meant to build. `crystal_full_test_contig` is
+unaffected on every one of these measures.
+
+Recorded in `build_receptor_resnum_map`'s docstring, found 2026-08-29. The
+design-region consequence was measured 2026-11-28.
 
 The fix is not a better guess. RFdiffusion already writes a `.trb` file
 carrying `sampled_mask` and the exact input-to-output correspondence, and the
