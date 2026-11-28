@@ -92,7 +92,7 @@ def parse_block_segments(block, rec_chain=None, pdb_path=None):
     except ValueError as e:
         raise ValueError(f"contig block {block!r} parse failed: {e}")
     if not spec.chains:
-        return [], None
+        return [], None  # pragma: no cover - from_string never yields a chainless spec
     chain = spec.chains[0]
     block_chain = chain.chain_id
 

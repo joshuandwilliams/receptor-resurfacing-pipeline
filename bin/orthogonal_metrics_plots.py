@@ -97,7 +97,7 @@ try:
     ORTHOG_PLDDT_MIN   = _T.orthogonal_plddt_min_informational
     DDG_BENNETT_REFERENCE   = _T.orthogonal_ddg_max
     COMPOSITE_RA_EFF_WEIGHT = _T.composite_ra_eff_weight
-except Exception:
+except Exception:  # pragma: no cover - pipeline_thresholds sits beside this file in bin/, which this module puts on sys.path first
     ORTHOG_AF3_RA_MAX  = 5.0
     ORTHOG_SC_MIN      = 0.55
     ORTHOG_BSA_MIN     = 600.0
@@ -263,7 +263,7 @@ def plot_af3_vs_boltz(rows: List[Dict], out_path: str) -> bool:
     else:
         x_max = max(all_x) * 1.10
     if not all_y:
-        y_max = ORTHOG_AF3_RA_MAX * 2
+        y_max = ORTHOG_AF3_RA_MAX * 2  # pragma: no cover - every point past the guard above carries a Boltz value, so all_y is never empty
     else:
         y_max = max(all_y) * 1.10
     axis_max = max(x_max, y_max, ORTHOG_AF3_RA_MAX * 1.5)
@@ -682,7 +682,7 @@ def plot_metrics_vs_composite(
                 fontsize=9,
             )
         else:
-            ax.set_xlabel(label, fontsize=9)
+            ax.set_xlabel(label, fontsize=9)  # pragma: no cover - every METRIC_VS_COMPOSITE_PANELS entry carries a threshold and a >=/<= operator
         ax.set_ylabel("Composite score", fontsize=9)
         ax.grid(True, linestyle="-", linewidth=0.3, alpha=0.35, color="grey")
         ax.set_axisbelow(True)

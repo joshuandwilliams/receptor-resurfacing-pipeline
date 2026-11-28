@@ -24,7 +24,7 @@ import traceback
 
 MPNN_DIR = "/opt/ProteinMPNN"
 if os.path.isdir(MPNN_DIR):
-    sys.path.insert(0, MPNN_DIR)
+    sys.path.insert(0, MPNN_DIR)  # pragma: no cover - /opt/ProteinMPNN exists only inside the container
 
 import numpy as np  # noqa: E402
 

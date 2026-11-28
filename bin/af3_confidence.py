@@ -81,7 +81,7 @@ def _receptor_aligned_effector_rmsd(
         pred_eff = _chain_ca_coords(pred, effector_chain)
         ref_rec = _chain_ca_coords(ref, receptor_chain)
         ref_eff = _chain_ca_coords(ref, effector_chain)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001  # pragma: no cover - _chain_ca_coords only walks an already-parsed gemmi structure and cannot raise
         return None, f"chain_parse_failed:{type(e).__name__}"
 
     rec_n = min(len(pred_rec), len(ref_rec))

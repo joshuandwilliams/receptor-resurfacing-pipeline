@@ -136,7 +136,7 @@ def _get_dendrogram_order(designs):
     coord_arrays = [np.array(d["design_region_coords"]) for _, d in valid]
     min_len = min(len(c) for c in coord_arrays)
     if min_len == 0:
-        return list(range(len(designs))), None, None
+        return list(range(len(designs))), None, None  # pragma: no cover - valid already drops every design with no coords, so min_len >= 1
     trimmed = [c[:min_len] for c in coord_arrays]
     n = len(trimmed)
 
@@ -203,7 +203,7 @@ def _per_region_clustering_data(designs, region_idx):
     coord_arrays = [np.array(_get_region_coords(d, region_idx)) for _, d in valid]
     min_len = min(len(c) for c in coord_arrays)
     if min_len == 0:
-        return None
+        return None  # pragma: no cover - valid already drops every design with no coords, so min_len >= 1
     trimmed = [c[:min_len] for c in coord_arrays]
     n = len(trimmed)
 
@@ -618,7 +618,7 @@ def plot_contact_map(designs, global_design_residues, fixed_residues):
     from scipy.cluster.hierarchy import dendrogram
 
     data = _build_contact_map_data(designs, global_design_residues, fixed_residues)
-    if not data["design_n_res"]:
+    if not data["design_n_res"]:  # pragma: no cover - design_n_res gets one entry per design, and an empty cohort returned above
         make_empty_plot("No residue data in metrics", out_path)
         return
 
@@ -1008,7 +1008,7 @@ def plot_design_lengths(designs, global_design_residues, fixed_residues):
             return
 
     n_regions = len(all_region_lengths)
-    if n_regions == 0:
+    if n_regions == 0:  # pragma: no cover - an empty all_region_lengths is impossible here: it returned above or every design contributed a region
         make_empty_plot("No design regions found", out_path)
         return
 

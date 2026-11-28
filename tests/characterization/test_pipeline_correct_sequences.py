@@ -465,6 +465,60 @@ def test_fixed_positions_for_a_split_pdb_name_both_chains(
         capsys.readouterr().out
 
 
+# Two zero-length de novo segments.  "0-0" is a legal DeNovoSegment -- the
+# spec requires min_len >= 0 and max_len >= min_len -- and the only contig
+# shape on which the proportional split's denominator, sum(max_len) over the
+# de novo segments, is zero.  Both gen_fixed_positions branches divide by that
+# sum, so both carry a guard, and the guard has to leave the segment at zero
+# residues rather than raise ZeroDivisionError on a spec the parser accepted.
+_ZERO_LENGTH_CONTIG = "A1-5/0-0/0-0/A6-10 B"
+
+
+@pytest.mark.logic
+def test_two_zero_length_denovo_segments_free_nothing_in_a_merged_chain(
+        tmp_path, monkeypatch, capsys):
+    """Ten fixed receptor residues and ten in the PDB leaves zero de novo to
+    place, so each of the two zero-length segments gets 0 // 2 = 0 residues
+    and the receptor consumes as 5-9 fixed then 10-14 fixed with nothing
+    between. Every residue in the file is held.
+    """
+    pdb = _merged_pdb(tmp_path / "design_0.pdb", effector_len=4,
+                      receptor_len=10)
+    out = tmp_path / "out"
+    out.mkdir()
+    _run(monkeypatch, mode="gen_fixed_positions", pdb_file=pdb,
+         output_dir=out, receptor_seq="N" * 10, effector_seq="EEEE",
+         contigs=_ZERO_LENGTH_CONTIG, num_designs=1)
+
+    assert json.loads((out / "fixed_positions_design_0.jsonl").read_text()) == {
+        "design_0": {"A": list(range(1, 15))}
+    }
+    assert "design_0: 0 free / 14 fixed (single chain A, 14 total)" in \
+        capsys.readouterr().out
+
+
+@pytest.mark.logic
+def test_two_zero_length_denovo_segments_free_nothing_in_a_split_pdb(
+        tmp_path, monkeypatch, capsys):
+    """The same contig on the two-chain layout. The multi-chain branch runs
+    its own copy of the split, so it needs its own guard: receptor chain A
+    101-110 is held whole and the effector with it.
+    """
+    pdb = _split_pdb(tmp_path / "design_7.pdb",
+                     [("A", 101, 10), ("B", 1, 4)])
+    out = tmp_path / "out"
+    out.mkdir()
+    _run(monkeypatch, mode="gen_fixed_positions", pdb_file=pdb,
+         output_dir=out, receptor_seq="N" * 10, effector_seq="EEEE",
+         contigs=_ZERO_LENGTH_CONTIG, num_designs=1)
+
+    assert json.loads((out / "fixed_positions_design_7.jsonl").read_text()) == {
+        "design_7": {"B": [1, 2, 3, 4], "A": list(range(101, 111))}
+    }
+    assert "design_7: 0 free / 10 fixed receptor / 4 fixed effector" in \
+        capsys.readouterr().out
+
+
 @pytest.mark.logic
 def test_the_effector_chain_is_chosen_by_length_not_by_its_chain_id(
         tmp_path, monkeypatch):

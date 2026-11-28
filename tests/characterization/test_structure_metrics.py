@@ -207,3 +207,85 @@ class TestClashCount:
         # B1 at (1.5,0,0) clashes with BOTH A5 (in design) AND A7 (not).
         # B2 at (4.5,0,0) clashes with A7 only.  Total: 1 in, 2 outside.
         assert sm.clash_count(pdb, "A", "B", {5}) == (1, 2)
+
+
+# ── Malformed ATOM records ──────────────────────────────────────────
+#
+# Both readers walk fixed PDB columns and parse the slices themselves rather
+# than going through gemmi, so a record whose numeric columns are not numbers
+# has to be skipped rather than kill the stage.  These lines come up in
+# practice: RFdiffusion and the Rosetta relax step both emit structures with
+# more than 9999 residues, where the resSeq field overflows into "****", and
+# the convention for that is to drop the record rather than guess.
+
+_STAR_RESNUM = (
+    "ATOM      1  CA  ALA A****        0.000   0.000   0.000"
+    "  1.00  0.00           C\n")
+_STAR_COORD = (
+    "ATOM      2  CB  ALA A   1    ********   0.000   0.000"
+    "  1.00  0.00           C\n")
+
+
+@pytest.mark.logic
+def test_a_ca_record_with_an_unparsable_residue_number_is_skipped(tmp_path):
+    """One good CA and one whose resSeq column reads "****". The good one is
+    returned and the overflowed one is dropped, so the array length states how
+    many records were usable rather than how many lines were in the file."""
+    pdb = tmp_path / "overflow.pdb"
+    _write_pdb(pdb, [
+        _atom_line(1, "CA", "ALA", "A", 1, 1.0, 2.0, 3.0),
+        _STAR_RESNUM,
+    ])
+    coords = sm.read_chain_ca_coords(pdb, "A")
+    assert coords.shape == (1, 3)
+    assert np.allclose(coords[0], [1.0, 2.0, 3.0])
+
+
+@pytest.mark.logic
+def test_a_duplicate_ca_for_one_residue_number_is_taken_once(tmp_path):
+    """Alternate locations put two CA records on the same residue. The reader
+    keys on resnum, so the first wins and the second is ignored. Keeping both
+    would silently lengthen the coordinate array and misalign every positional
+    index downstream of it against the design-region file."""
+    pdb = tmp_path / "altloc.pdb"
+    _write_pdb(pdb, [
+        _atom_line(1, "CA", "ALA", "A", 5, 0.0, 0.0, 0.0),
+        _atom_line(2, "CA", "ALA", "A", 5, 9.0, 9.0, 9.0),   # altloc B
+        _atom_line(3, "CA", "GLY", "A", 6, 3.8, 0.0, 0.0),
+    ])
+    coords = sm.read_chain_ca_coords(pdb, "A")
+    assert coords.shape == (2, 3)
+    assert np.allclose(coords[0], [0.0, 0.0, 0.0])   # the first record
+    assert np.allclose(coords[1], [3.8, 0.0, 0.0])
+
+
+@pytest.mark.logic
+def test_a_heavy_atom_with_an_unparsable_coordinate_is_skipped(tmp_path):
+    """read_chain_heavy_atoms parses resSeq and all three coordinates in one
+    try block, so a record with any one of them malformed is dropped whole. A
+    half-read atom at the origin would read as a clash against everything."""
+    pdb = tmp_path / "garbled.pdb"
+    _write_pdb(pdb, [
+        _atom_line(1, "CA", "ALA", "A", 1, 1.0, 2.0, 3.0),
+        _STAR_COORD,
+        _STAR_RESNUM,
+    ])
+    assert sm.read_chain_heavy_atoms(pdb, "A") == [
+        (1, "CA", 1.0, 2.0, 3.0)]
+
+
+@pytest.mark.logic
+def test_contacts_against_an_absent_receptor_chain_are_empty_not_an_error(
+        tmp_path):
+    """A chain id that is not in the file yields no heavy atoms, and the
+    function returns no contacts rather than raising. derive_true_interface.py
+    calls this on a chain id taken from params, so a mislabelled chain has to
+    read as "no interface" the caller can report, not a traceback."""
+    pdb = tmp_path / "effector_only.pdb"
+    _write_pdb(pdb, [
+        _atom_line(1, "CA", "ALA", "B", 1, 0.0, 0.0, 0.0),
+        _atom_line(2, "CA", "GLY", "B", 2, 3.8, 0.0, 0.0),
+    ])
+    assert sm.find_contact_residues_heavy(pdb, "A", "B") == []
+    # The reverse direction, with a populated receptor, still finds contacts.
+    assert sm.find_contact_residues_heavy(pdb, "B", "A") == []

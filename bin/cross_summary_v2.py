@@ -99,7 +99,7 @@ def main() -> int:
             explicit_pairs.append(
                 _parse_passing_summary_arg(raw, args.seq_name_mode)
             )
-        except ValueError as e:
+        except ValueError as e:  # pragma: no cover - _parse_passing_summary_arg cannot raise ValueError; defect 6 in docs/known_defects.md
             print(f"ERROR: {e}", file=sys.stderr)
             return 2
 

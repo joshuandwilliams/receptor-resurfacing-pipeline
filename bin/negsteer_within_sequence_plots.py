@@ -869,7 +869,7 @@ def plot_composite_vs_confidence(rep_seeds, composites, tiers, out_path):
             ys.append(rec["composite"])
             cols.append(COLOUR_TIER.get(rec["tier"], "#B0B0B0"))
             seen_tiers.add(rec["tier"])
-        if not xs:
+        if not xs:  # pragma: no cover - metrics_present keeps only metrics at least one sequence carries, so every panel has a point
             ax.text(0.5, 0.5, "no data", ha="center", va="center",
                     transform=ax.transAxes, fontsize=9, color="grey")
             ax.set_title(label, fontsize=10)

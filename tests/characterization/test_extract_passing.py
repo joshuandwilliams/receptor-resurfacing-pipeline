@@ -304,6 +304,51 @@ def test_muts_aa_skips_tokens_it_cannot_parse():
         rows, "reverted_mutations_aa", [5]) == "K5E"
 
 
+@pytest.mark.logic
+def test_muts_aa_skips_a_long_token_carrying_no_residue_number():
+    """"XYZ" is long enough to look like a mutation token but has no digits
+    after the first character, so there is no position to key it on. The
+    too-short check at the top of the parse does not catch it, and indexing it
+    as if it had a number would file the token under position "" and then raise
+    on the int() in the sort key."""
+    rows = [{"reverted_mutations_aa": "XYZ K5E ABCDE"}]
+    assert ep._muts_aa_for_positions(
+        rows, "reverted_mutations_aa", [5]) == "K5E"
+
+
+@pytest.mark.logic
+def test_muts_aa_skips_a_token_whose_digits_are_not_ascii():
+    """str.isdigit() is true for a superscript digit but int() refuses it, so
+    the digit scan can accept characters the conversion then rejects. That gap
+    is exactly what the except ValueError around the int() covers, and without
+    it one such character in an mpnn_sequence name or a hand-edited
+    aggregated_results.csv would fail the whole EXTRACT_PASSING stage."""
+    assert "²".isdigit() and not "²".isdecimal()
+    rows = [{"reverted_mutations_aa": "K²E K5E"}]
+    assert ep._muts_aa_for_positions(
+        rows, "reverted_mutations_aa", [5]) == "K5E"
+
+
+@pytest.mark.logic
+def test_muts_aa_fallback_skips_a_seed_with_no_steered_mutation_string():
+    """The fallback walks every seed looking for the positions the requested
+    column missed. A seed whose steered_mutations_aa is blank contributes
+    nothing and is stepped over, so position 22 is still recovered from the
+    seed that does carry it.
+
+    A blank steered_mutations_aa is what a seed whose prediction failed before
+    the mutation diff leaves in aggregated_results.csv.
+    """
+    rows = [
+        {"reverted_mutations_aa": "K5E", "steered_mutations_aa": ""},
+        {"reverted_mutations_aa": "K5E"},                      # column absent
+        {"reverted_mutations_aa": "K5E",
+         "steered_mutations_aa": "K5E V7D M22R"},
+    ]
+    assert ep._muts_aa_for_positions(
+        rows, "reverted_mutations_aa", [5, 22]) == "K5E M22R"
+
+
 # ── extract_row stage selection ──────────────────────────────────────
 
 

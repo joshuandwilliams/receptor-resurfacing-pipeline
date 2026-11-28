@@ -333,7 +333,7 @@ def main():
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
 
-    if not indices_0based:
+    if not indices_0based:  # pragma: no cover - derive_positional_indices raises on an unmatched resnum, so it never returns an empty list
         print("ERROR: derivation produced an empty index list",
               file=sys.stderr)
         return 2
