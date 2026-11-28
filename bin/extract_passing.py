@@ -227,9 +227,9 @@ def _compute_confidence_flag(
             ipae_max = ipae_max if ipae_max is not None else 15.0
     # One row per check: the column, the value used when the column is
     # absent, whether the threshold is a minimum or a maximum, the
-    # threshold, the trigger the comparison raises, and the trigger a nan
-    # raises.  Driving all four from one table applies the nan rule once
-    # rather than four times.
+    # threshold, the trigger a median the wrong side of it raises, and the
+    # trigger a nan raises.  Driving all four from one table applies the
+    # nan rule once rather than four times.
     checks = (
         ("pae_pass_frac_median", 1, "min", pass_frac_min,
          "low_pass_frac", "unmeasured_pass_frac"),
@@ -241,7 +241,7 @@ def _compute_confidence_flag(
          "high_ipae", "unmeasured_ipae"),
     )
     triggers = []
-    for column, absent_value, direction, threshold, low_trigger, nan_trigger in checks:
+    for column, absent_value, direction, threshold, bound_trigger, nan_trigger in checks:
         try:
             value = float(out.get(column, absent_value))
         except (ValueError, TypeError):
@@ -254,11 +254,10 @@ def _compute_confidence_flag(
             # A metric nobody could measure is not evidence of
             # confidence, so it gets a trigger of its own.
             triggers.append(nan_trigger)
-        elif direction == "min":
-            if value < threshold:
-                triggers.append(low_trigger)
-        elif value > threshold:
-            triggers.append(low_trigger)
+        elif direction == "min" and value < threshold:
+            triggers.append(bound_trigger)
+        elif direction == "max" and value > threshold:
+            triggers.append(bound_trigger)
     if not triggers:
         return "ok"
     if len(triggers) == 1:
