@@ -239,6 +239,34 @@ def test_load_cohort_seeds_falls_back_to_the_best_aggregate_composite(tmp_path):
 
 
 @pytest.mark.logic
+def test_load_cohort_seeds_aggregate_composite_ignores_singletons(tmp_path):
+    """A singleton row is one sequence_group with a single seed, which is not
+    evidence of anything reproducible, so it cannot set the composite.
+
+    The singleton here carries the best numbers in the file (Jaccard 0.95 at
+    1.0 Å, composite 0.90). The only other row collapsed on reversion, so its
+    final prediction is the reverted one: 0.05 - 0.05*30.0 = -1.45. That is the
+    answer, and 0.90 is what taking the singleton would give.
+    """
+    cross = tmp_path / "cross_sequence_summary.csv"
+    fc.write_cross_summary(cross, [])
+    runs = tmp_path / "runs"
+    fc.write_sequence_dir(
+        runs, "design_0_seq_0",
+        agg_rows=[
+            fc.agg_row_for("singleton", steered_ra=1.0, steered_tj=0.95,
+                            sequence_group="1"),
+            fc.agg_row_for("pose_collapses", steered_ra=2.0, steered_tj=0.70,
+                            reverted_ra=30.0, reverted_tj=0.05,
+                            sequence_group="0"),
+        ],
+        seed_rows=fc.three_seeds(stage="reversion", outcome="off_target"),
+    )
+    _rep, _all, comps, _t, _cb = wsp.load_cohort_seeds(runs, cross)
+    assert comps["design_0_seq_0"] == pytest.approx(0.05 - 0.05 * 30.0)
+
+
+@pytest.mark.logic
 def test_load_cohort_seeds_leaves_a_nan_metric_absent(tmp_path):
     """A prediction that never landed writes nan. It must arrive as None so the
     scatter drops the point, rather than as a number the axes scale to."""
@@ -364,6 +392,28 @@ def test_plot_dispersion_grid_blanks_the_unused_panels(tmp_path):
 
 
 @pytest.mark.logic
+def test_plot_dispersion_grid_drops_a_seed_with_no_rmsd(tmp_path, monkeypatch):
+    """A seed whose prediction never landed has no coordinates to place, and
+    that holds for a background seed and a representative one alike.
+
+    Four seeds here, two of them without an RMSD. Two points are drawn, which
+    is what separates "dropped" from "plotted at zero" — a point at the origin
+    would read as a perfect 0 Å pose.
+    """
+    rep = {"design_0_seq_0": [seed_rec(seed=0, sg="0", ra=2.0),
+                              seed_rec(seed=1, sg="0", ra=None, tj=None)]}
+    all_seeds = {"design_0_seq_0": rep["design_0_seq_0"] + [
+        seed_rec(seed=0, sg="1", ra=9.0),
+        seed_rec(seed=1, sg="1", ra=None, tj=None),
+    ]}
+    out = tmp_path / "grid_missing_rmsd.png"
+    seen = capture_figure(monkeypatch)
+    assert wsp.plot_dispersion_grid(rep, all_seeds, {}, {}, str(out)) is True
+    assert seen["n_scatters"] == 2
+    assert_drawn(out)
+
+
+@pytest.mark.logic
 @pytest.mark.parametrize("rep, all_seeds", [
     ({}, {}),
     ({"design_0_seq_0": [seed_rec(ra=None, tj=None)]},
@@ -397,6 +447,23 @@ def test_plot_stage_trajectories_draws_a_panel_per_design(tmp_path, monkeypatch)
     seen = capture_figure(monkeypatch)
     assert wsp.plot_stage_trajectories(all_seeds, {}, cold, str(out)) is True
     assert [t for t in seen["titles"] if t] == ["Design 0", "Design 1"]
+    assert_drawn(out)
+
+
+@pytest.mark.logic
+def test_plot_stage_trajectories_blanks_the_unused_panels(tmp_path, monkeypatch):
+    """Five designs fill a 2 x 3 grid and leave one panel with no design.
+
+    The spare axis is turned off rather than left as empty axes, which would
+    read as a design whose every seed failed.
+    """
+    all_seeds = {f"design_{i}_seq_0": [seed_rec(seed=0, stage="steering",
+                                                 ra=2.0 + i)]
+                 for i in range(5)}
+    out = tmp_path / "trajectories_five_designs.png"
+    seen = capture_figure(monkeypatch)
+    assert wsp.plot_stage_trajectories(all_seeds, {}, {}, str(out)) is True
+    assert [t for t in seen["titles"] if t] == [f"Design {i}" for i in range(5)]
     assert_drawn(out)
 
 
@@ -499,6 +566,30 @@ def test_plot_composite_vs_confidence_drops_a_metric_no_sequence_carries(
 
 
 @pytest.mark.logic
+def test_plot_composite_vs_confidence_keeps_a_metric_only_some_sequences_have(
+        tmp_path, monkeypatch):
+    """One sequence of two carries ipSAE, so the panel is drawn with a single
+    point rather than dropped.
+
+    A metric is dropped only when no sequence has it at all, which is the
+    older-run case. Here the cohort is mid-migration, and the sequence without
+    the column must be left out of that one panel instead of plotted at zero.
+    """
+    rep = {
+        "design_0_seq_0": [seed_rec(ipsae_min=0.44, ipsae_min_15=0.48)],
+        "design_1_seq_0": [seed_rec(ipsae_min=None, ipsae_min_15=None)],
+    }
+    comps = {"design_0_seq_0": 0.60, "design_1_seq_0": 0.40}
+    out = tmp_path / "confidence_partial_metric.png"
+    seen = capture_figure(monkeypatch)
+    assert wsp.plot_composite_vs_confidence(rep, comps, {}, str(out)) is True
+    titles = [t for t in seen["titles"] if t]
+    assert "ipSAE_min (10 Å)" in titles
+    assert "no data" not in seen["texts"]
+    assert_drawn(out)
+
+
+@pytest.mark.logic
 def test_plot_composite_vs_confidence_skips_a_sequence_with_no_composite(tmp_path):
     """A sequence with no computable composite has no y value, so it cannot be
     placed against a confidence metric."""
@@ -575,3 +666,63 @@ def test_main_returns_zero_when_no_sequence_has_seed_data(tmp_path, monkeypatch,
     ])
     assert wsp.main() == 0
     assert "Nothing to plot" in capsys.readouterr().out
+
+
+@pytest.mark.logic
+def test_main_reports_a_figure_that_had_no_data(tmp_path, monkeypatch, capsys):
+    """Seeds exist but none carries an RMSD, so the RMSD figures have nothing
+    to scale their axes to and return False.
+
+    That is not a failure: the placeholder is written and main says the figure
+    was skipped, so the log distinguishes "no data" from "crashed".
+    """
+    cross = tmp_path / "cross_sequence_summary.csv"
+    fc.write_cross_summary(cross, [fc.cross_row("design_0_seq_0",
+                                                 rep_sequence_group="0")])
+    runs = tmp_path / "runs"
+    fc.write_sequence_dir(
+        runs, "design_0_seq_0",
+        agg_rows=[fc.agg_row_for("no_reversion", steered_ra=2.0,
+                                  steered_tj=0.70)],
+        seed_rows=[fc.seed_row(stage="steering", outcome="no_data")],
+    )
+    outdir = tmp_path / "plots"
+    monkeypatch.setattr(sys, "argv", [
+        "negsteer_within_sequence_plots.py",
+        "--runs-dir", str(runs), "--cross-summary-csv", str(cross),
+        "--outdir", str(outdir),
+    ])
+    assert wsp.main() == 0
+    out = capsys.readouterr().out
+    assert "(skipped — no data)" in out
+    assert "FAILED" not in out
+    assert_drawn(outdir / "negsteer_per_seed_dispersion_grid.png")
+
+
+@pytest.mark.logic
+def test_main_reports_a_failing_figure_and_still_builds_the_rest(
+        tmp_path, monkeypatch, capsys):
+    """One figure raising must not cost the other four.
+
+    Nextflow publishes a fixed figure list, so a stage that aborts partway
+    leaves the run with no diagnostics at all. main() names the failure and
+    carries on, and the exit status stays 0 because the per-seed data is fine.
+    """
+    paths = fc.cohort_tree(tmp_path)
+    outdir = tmp_path / "plots"
+
+    def exploding_plot(*_a, **_k):
+        raise ValueError("bad axis limits")
+
+    monkeypatch.setattr(wsp, "plot_dispersion_overview", exploding_plot)
+    monkeypatch.setattr(sys, "argv", [
+        "negsteer_within_sequence_plots.py",
+        "--runs-dir", str(paths["runs_dir"]),
+        "--cross-summary-csv", str(paths["cross_csv"]),
+        "--outdir", str(outdir),
+    ])
+    assert wsp.main() == 0
+    out = capsys.readouterr().out
+    assert "FAILED: ValueError: bad axis limits" in out
+    assert not (outdir / "negsteer_per_seed_dispersion_overview.png").exists()
+    assert_drawn(outdir / "negsteer_per_seed_dispersion_grid.png")
