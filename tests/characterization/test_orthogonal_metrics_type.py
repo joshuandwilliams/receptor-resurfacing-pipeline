@@ -20,6 +20,10 @@ import orthogonal_metrics as om  # noqa: E402
 import pipeline_thresholds as pt  # noqa: E402
 import protein_structure_prediction as psp  # noqa: E402
 
+from tests.characterization.helpers.pathless_import import (  # noqa: E402
+    import_without_bin_on_path,
+)
+
 
 def _fake_psp(tmp_path):
     p = tmp_path / "f.pdb"
@@ -111,6 +115,38 @@ class TestOrthogonalGate:
         t = pt.PipelineInternalThresholds.default()
         failed = m.failed_filter_names(t)
         assert "sc" in failed and "bsa" in failed and "ddg" in failed
+
+    def test_every_gated_metric_reports_its_own_missing_token(self, tmp_path):
+        """A metric that is None is named `missing_<metric>`, distinct from the
+        bare `<metric>` token a measured-but-failing value gets. The three
+        streams fail independently -- a Rosetta job that ran out of walltime
+        leaves ddg None while Sc and BSA are measured -- so a reader has to be
+        able to tell "we never measured this" from "we measured it and it
+        failed"."""
+        t = pt.PipelineInternalThresholds.default()
+        m = self._make(tmp_path, sc=None, bsa=None, ddg=None)
+        assert m.failed_filter_names(t) == [
+            "missing_sc", "missing_bsa", "missing_ddg"]
+        # One stream missing names only that stream.
+        assert self._make(tmp_path, bsa=None).failed_filter_names(t) == [
+            "missing_bsa"]
+        assert self._make(tmp_path, ddg=None).failed_filter_names(t) == [
+            "missing_ddg"]
+
+
+# ── Container import path ────────────────────────────────────────────
+
+@pytest.mark.logic
+def test_the_module_puts_bin_on_the_path_before_importing_its_siblings():
+    """`from af3_confidence import AF3ConfidenceAggregate` and the
+    ProteinStructurePrediction import resolve in the container only because the
+    module first inserts its own directory into sys.path. Every other test here
+    imports it with bin/ already on the path, which skips the insert."""
+    module = import_without_bin_on_path("orthogonal_metrics")
+    assert module.OrthogonalMetrics is not om.OrthogonalMetrics
+    assert module.AF3ConfidenceAggregate.__name__ == "AF3ConfidenceAggregate"
+    assert module.ProteinStructurePrediction.__name__ == \
+        "ProteinStructurePrediction"
 
 
 @pytest.mark.logic

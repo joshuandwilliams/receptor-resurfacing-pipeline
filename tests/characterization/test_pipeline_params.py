@@ -13,6 +13,10 @@ sys.path.insert(0, str(_REPO_ROOT / "bin"))
 
 import pipeline_params as pp  # noqa: E402
 
+from tests.characterization.helpers.pathless_import import (  # noqa: E402
+    import_without_bin_on_path,
+)
+
 # Minimal valid params set that satisfies the specs we test against.
 _BASE = {
     "project_name": "test",
@@ -129,3 +133,17 @@ class TestRevalidate:
     def test_validate_returns_empty_on_good_params(self):
         params = pp.PipelineParams.from_dict(_BASE)
         assert params.validate() == []
+
+
+# ── Container import path ────────────────────────────────────────────
+
+@pytest.mark.logic
+def test_the_module_puts_bin_on_the_path_before_importing_validate_params():
+    """`import validate_params` resolves in the container only because the
+    module first inserts its own directory into sys.path. Every other test here
+    imports it with bin/ already on the path, which skips the insert, so this
+    is the only check that the stage's own import works where it runs."""
+    module = import_without_bin_on_path("pipeline_params")
+    assert module.PipelineParams is not pp.PipelineParams
+    assert module.validate_params.__name__ == "validate_params"
+    assert module.PipelineParams.from_dict(_BASE).validate() == []

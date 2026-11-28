@@ -65,6 +65,29 @@ def test_a_missing_design_names_the_ones_that_exist():
     assert "design_1" in str(exc.value)
 
 
+@pytest.mark.logic
+def test_the_available_listing_is_capped_at_ten_designs_and_says_so():
+    """A production cohort is 64 designs, so the full list would bury the one
+    thing the message is for. Exactly ten are shown, sorted, followed by the
+    total, and the eleventh onwards are not named.
+
+    Ten designs is the boundary and gets no suffix; eleven crosses it.
+    """
+    ten = {"designs": [{"design": f"design_{i}"} for i in range(10)]}
+    with pytest.raises(KeyError) as exc:
+        ddr.find_design_entry(ten, "design_99")
+    assert "total)" not in str(exc.value)
+
+    sixty_four = {"designs": [{"design": f"design_{i}"} for i in range(64)]}
+    with pytest.raises(KeyError) as exc:
+        ddr.find_design_entry(sixty_four, "design_99")
+    msg = str(exc.value)
+    assert ", ... (64 total)" in msg
+    # Sorted as strings, so design_1 and design_10 precede design_2.
+    assert "design_0, design_1, design_10, design_11" in msg
+    assert "design_63" not in msg
+
+
 # ── The derivation ───────────────────────────────────────────────────
 
 @pytest.mark.logic
@@ -122,6 +145,25 @@ def test_an_empty_design_region_is_an_error():
              "per_design_design_residues": []}
     with pytest.raises(ValueError):
         ddr.derive_positional_indices(entry)
+
+
+@pytest.mark.logic
+def test_an_empty_position_order_is_an_error_naming_that_field():
+    """Present but empty is a different failure from absent, and it gets its
+    own message. An empty position order with a populated design region is
+    what a metrics file written before the position-order field existed looks
+    like, and intersecting against it would yield no indices while every
+    field the function requires was technically there.
+
+    The sibling derive_true_interface.py already distinguishes the two; this
+    keeps the pair saying the same thing on the same input.
+    """
+    entry = {"receptor_position_order": [],
+             "per_design_design_residues": [101, 102]}
+    with pytest.raises(ValueError) as exc:
+        ddr.derive_positional_indices(entry)
+    assert "receptor_position_order" in str(exc.value)
+    assert "empty" in str(exc.value)
 
 
 # ── Output format, which is 1-based ──────────────────────────────────

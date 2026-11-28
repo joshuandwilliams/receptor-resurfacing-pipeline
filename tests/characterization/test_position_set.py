@@ -13,6 +13,10 @@ sys.path.insert(0, str(_REPO_ROOT / "bin"))
 import contig_spec as cs  # noqa: E402
 import position_set as ps  # noqa: E402
 
+from tests.characterization.helpers.pathless_import import (  # noqa: E402
+    import_without_bin_on_path,
+)
+
 
 @pytest.fixture
 def contig():
@@ -140,6 +144,56 @@ class TestFrameConversion:
         s = ps.PositionSet([5, 10, 15], chain="A", frame="prediction", contig=contig)
         assert sorted(s.in_frame("designed")) == [5, 10, 15]
 
+    def test_designed_to_prediction_is_the_same_identity(self, contig):
+        """The Boltz/AF3 prediction renumbers the receptor chain from 1 exactly
+        as the design PDB does, so this direction is a no-op too. It has to be
+        a no-op rather than an error, because a caller holding design-frame
+        positions and a prediction is the normal case for the negsteer plots."""
+        s = ps.PositionSet([1, 11, 21], chain="A", frame="designed",
+                           contig=contig)
+        got = s.in_frame("prediction")
+        assert got.frame == "prediction"
+        assert sorted(got) == [1, 11, 21]
+
+    def test_prediction_to_native_routes_through_designed_to_native(self, contig):
+        """A1-10/5/A15-20 is 21 designed positions: 1-10 anchored on native
+        1-10, 11-15 de novo, 16-21 anchored on native 15-20. The prediction
+        frame equals the designed frame, so a prediction position lands on the
+        native number its anchor carries, and a de novo position is dropped."""
+        s = ps.PositionSet([1, 10, 13, 16, 21], chain="A", frame="prediction",
+                           contig=contig)
+        got = s.in_frame("native")
+        assert got.frame == "native"
+        assert sorted(got) == [1, 10, 15, 20]   # 13 is de novo, dropped
+
+    def test_native_to_prediction_routes_through_native_to_designed(self, contig):
+        """The inverse of the above. Native 11-14 fall in the replaced gap and
+        have no counterpart, so they drop; the anchored numbers shift by the
+        5-residue insertion (native 15 -> 16)."""
+        s = ps.PositionSet([1, 10, 12, 15, 20], chain="A", frame="native",
+                           contig=contig)
+        got = s.in_frame("prediction")
+        assert got.frame == "prediction"
+        assert sorted(got) == [1, 10, 16, 21]   # 12 is in the gap, dropped
+
+    def test_every_ordered_pair_of_frames_has_a_mapper(self, contig):
+        """_select_mapper's trailing raise is the guard for a frame pair the
+        table forgot. in_frame cannot reach it -- it rejects an unknown frame
+        and short-circuits the equal-frame case first, and all six remaining
+        ordered pairs are listed -- so it is driven directly, with a src that
+        equals dst."""
+        s = ps.PositionSet([1], chain="A", frame="designed", contig=contig)
+        for src in sorted(ps._VALID_FRAMES):
+            for dst in sorted(ps._VALID_FRAMES):
+                if src == dst:
+                    continue
+                moved = ps.PositionSet([1], chain="A", frame=src,
+                                       contig=contig)
+                assert callable(moved._select_mapper(dst))
+        with pytest.raises(ps.FrameConversionError,
+                           match="no conversion mapper"):
+            s._select_mapper("designed")
+
 
 @pytest.mark.logic
 class TestImmutability:
@@ -249,3 +303,58 @@ class TestRepr:
     def test_large_truncated(self):
         s = ps.PositionSet(range(100), chain="A", frame="designed")
         assert "100 total" in repr(s)
+
+
+# ── Comparison against other types ───────────────────────────────────
+
+@pytest.mark.logic
+@pytest.mark.parametrize("other", [5, "A", {1, 2}, frozenset({1, 2}), None,
+                                   [1, 2]])
+def test_a_position_set_is_never_equal_to_a_bare_collection(other):
+    """__eq__ returns NotImplemented for a non-PositionSet, so Python falls
+    back to identity and the answer is False rather than a TypeError. The
+    frozenset case is the one that matters: a PositionSet wraps a frozenset of
+    the same positions, and comparing the two must not read as equal, because
+    a bare set carries no chain and no frame."""
+    s = ps.PositionSet([1, 2], chain="A", frame="designed")
+    assert not (s == other)
+    assert s != other
+    assert s.__eq__(other) is NotImplemented
+
+
+# ── ChimeraX selection strings ───────────────────────────────────────
+
+@pytest.mark.logic
+def test_a_chimerax_string_with_no_chain_is_refused():
+    """"/:12,13" has the separator and the colon but no chain letter. Taking
+    the empty string as the chain would build a set that compares unequal to
+    every real one while looking well-formed in a repr."""
+    with pytest.raises(ValueError, match="missing chain"):
+        ps.PositionSet.from_chimerax_string("/:12,13", frame="designed")
+
+
+@pytest.mark.logic
+def test_a_chimerax_string_tolerates_empty_fields_between_commas():
+    """A hand-edited or shell-concatenated selection picks up stray commas and
+    trailing separators. Those are skipped rather than read as position 0,
+    while a genuinely non-integer token is still refused."""
+    s = ps.PositionSet.from_chimerax_string("/A:12,,13, ,14,",
+                                            frame="designed")
+    assert s.chain == "A"
+    assert list(s) == [12, 13, 14]
+    with pytest.raises(ValueError, match="non-integer"):
+        ps.PositionSet.from_chimerax_string("/A:12,foo", frame="designed")
+
+
+# ── Container import path ────────────────────────────────────────────
+
+@pytest.mark.logic
+def test_the_module_puts_bin_on_the_path_before_importing_contig_spec():
+    """`from contig_spec import ContigSpec` resolves in the container only
+    because the module first inserts its own directory into sys.path. Every
+    other test here imports it with bin/ already on the path, which skips the
+    insert, so this is the only check that the stage's own import works where
+    it runs."""
+    module = import_without_bin_on_path("position_set")
+    assert module.PositionSet is not ps.PositionSet
+    assert module.ContigSpec.__name__ == "ContigSpec"

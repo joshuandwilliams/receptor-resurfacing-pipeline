@@ -248,7 +248,7 @@ def align_to_native_by_anchors(mpnn_receptor, native_receptor, segments, recepto
                     if total_max > 0:
                         alloc = round(remaining_for_var * s['max_len'] / total_max)
                     else:
-                        alloc = remaining_for_var // len(var_len_pairs)
+                        alloc = remaining_for_var // len(var_len_pairs)  # pragma: no cover - a variable segment has max_len > min_len >= 0, so total_max is never zero here
                     alloc = max(s['min_len'], min(s['max_len'], alloc))
                     alloc = min(alloc, remaining_for_var - allocated)
                     seg_index_to_alloc[i] = alloc
@@ -498,9 +498,9 @@ def generate_fixed_positions(args):
             if remaining:
                 receptor_chain_id = max(remaining, key=lambda c: chain_lengths[c])
             else:
-                receptor_chain_id = None
+                receptor_chain_id = None  # pragma: no cover - this branch runs only for len(chains) >= 2, so one chain always remains
 
-            if receptor_chain_id is None:
+            if receptor_chain_id is None:  # pragma: no cover - receptor_chain_id is never None once two chains are present
                 print(f"  WARNING: Could not identify chains for {pdb_stem}")
                 continue
 
@@ -625,7 +625,7 @@ def correct_sequences(args):
                     changes_per_region.append(0)
             # Any extra designed regions without native counterparts
             for dp in designed_parts[len(native_parts):]:
-                changes_per_region.append(len(dp))
+                changes_per_region.append(len(dp))  # pragma: no cover - align_to_native_by_anchors emits one part per de novo segment in both strings
             num_changes = "|".join(str(c) for c in changes_per_region)
 
             fasta_name = f"design_{m}_seq_{n}"

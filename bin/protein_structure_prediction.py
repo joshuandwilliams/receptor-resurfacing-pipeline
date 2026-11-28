@@ -119,7 +119,7 @@ class ProteinStructurePrediction:
         if self._structure_cache is None:
             try:
                 import gemmi
-            except ImportError as e:
+            except ImportError as e:  # pragma: no cover - gemmi is a hard dependency of every stage that loads a structure
                 raise ImportError(
                     f"gemmi is required to read structure files "
                     f"({self._path}): {e}"

@@ -14,6 +14,10 @@ import contig_spec as cs  # noqa: E402
 import designed_backbone as db  # noqa: E402
 import protein_structure_prediction as psp  # noqa: E402
 
+from tests.characterization.helpers.pathless_import import (  # noqa: E402
+    import_without_bin_on_path,
+)
+
 
 def _make_fake_psp(tmp_path, receptor="A", effector="B"):
     p = tmp_path / "fake.pdb"
@@ -139,3 +143,17 @@ class TestRepr:
         r = repr(b)
         assert "design_03" in r
         assert "0.700" in r
+
+
+# ── Container import path ────────────────────────────────────────────
+
+@pytest.mark.logic
+def test_the_module_puts_bin_on_the_path_before_importing_its_siblings():
+    """`from contig_spec import ContigSpec` and `from position_set import
+    PositionSet` resolve in the container only because the module first inserts
+    its own directory into sys.path. Every other test here imports it with bin/
+    already on the path, which skips the insert."""
+    module = import_without_bin_on_path("designed_backbone")
+    assert module.DesignedBackbone is not db.DesignedBackbone
+    assert module.ContigSpec.__name__ == "ContigSpec"
+    assert module.PositionSet.__name__ == "PositionSet"

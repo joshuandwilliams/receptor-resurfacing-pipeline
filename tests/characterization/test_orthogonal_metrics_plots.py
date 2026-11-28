@@ -495,6 +495,35 @@ def test_metrics_vs_composite_annotates_names_only_at_small_n(tmp_path):
         assert annotated is expect_labels
 
 
+def test_metrics_vs_composite_colours_an_unknown_tier_as_untiered(tmp_path):
+    """cross_tier is free text on the survivors CSV too, so a value outside
+    A/B/C/none is bucketed with the untiered rather than dropped from the
+    panel. Dropping it would make a point disappear from the plot on nothing
+    but a tier string the plot script has not been taught, which is the one
+    failure mode a reader of the figure cannot detect.
+
+    The two points below carry the same Sc and composite, so the only thing
+    separating them is the colour, and both have to be the no-tier grey.
+    """
+    out = tmp_path / "mvc.png"
+    rows = [_clean_survivor("design_0_seq_0", cross_tier="Z", sc=0.70),
+            _clean_survivor("design_1_seq_0", cross_tier="none", sc=0.70)]
+    cross = {r["mpnn_sequence"]: orthogonal_cross_row(
+        mpnn_sequence=r["mpnn_sequence"], composite=0.42) for r in rows}
+    with figures_kept() as figs:
+        assert op.plot_metrics_vs_composite(rows, cross, str(out)) is True
+        sc_panel = figs()[-1].axes[0]
+        collections = sc_panel.collections
+    # One scatter call per non-empty tier bucket, so both points landed in
+    # the same bucket and there is exactly one collection holding two points.
+    assert len(collections) == 1
+    points = collections[0].get_offsets()
+    assert len(points) == 2
+    face = collections[0].get_facecolor()
+    assert tuple(face[0][:3]) == pytest.approx(
+        to_rgba(op.COLOUR_TIER["none"])[:3])
+
+
 def test_metrics_vs_composite_marks_an_empty_panel(tmp_path):
     """A metric absent across the whole cohort gets a "No <col> data" note and
     its axes switched off, so an empty panel is distinguishable from a panel
@@ -551,6 +580,63 @@ def test_combined_summary_sorts_by_tier_then_confidence_then_composite(tmp_path)
         labels = _ticklabels(figs()[-1].axes[0], "y")
     assert labels == ["A  d3_s0", "A  d1_s0", "B  d2_s0"]
     assert_png_not_blank(out)
+
+
+def test_combined_summary_demotes_a_row_failing_an_upper_bounded_metric(
+        tmp_path):
+    """The confidence tie-breaker reads both comparison directions. ipae is the
+    one thresholded Boltz-2 confidence metric with a `<=` bound, so a row above
+    15 fails it exactly as a row below an `>=` bound fails that one.
+
+    Reading `<=` as `>=` would promote the worst-posed rows to the top of the
+    plot, which is the opposite of what the ordering is for, and the figure
+    gives a reader no way to see it.
+    """
+    out = tmp_path / "summary.png"
+    high_ipae = dict(BOLTZ_CONF_ALL_PASS, rep_ipae_median="20.00")
+    cross = [
+        orthogonal_cross_row(mpnn_sequence="design_1_seq_0", cross_tier="A",
+                             composite=0.90, boltz_conf=high_ipae),
+        orthogonal_cross_row(mpnn_sequence="design_2_seq_0", cross_tier="A",
+                             composite=0.10),
+    ]
+    with figures_kept() as figs:
+        op.plot_combined_cohort_orthogonal_summary(cross, {}, str(out))
+        labels = _ticklabels(figs()[-1].axes[0], "y")
+    assert labels == ["A  d2_s0", "A  d1_s0"]
+    # 15.00 is the boundary and passes, so the order reverts to composite.
+    at_threshold = dict(BOLTZ_CONF_ALL_PASS, rep_ipae_median="15.00")
+    cross[0] = orthogonal_cross_row(
+        mpnn_sequence="design_1_seq_0", cross_tier="A", composite=0.90,
+        boltz_conf=at_threshold)
+    with figures_kept() as figs:
+        op.plot_combined_cohort_orthogonal_summary(cross, {}, str(out))
+        labels = _ticklabels(figs()[-1].axes[0], "y")
+    assert labels == ["A  d1_s0", "A  d2_s0"]
+
+
+def test_combined_summary_demotes_a_row_whose_confidence_was_never_measured(
+        tmp_path):
+    """A blank confidence metric counts as a failure for ranking, not as a
+    pass. The row has not shown it passes, and the top of this plot is read as
+    "best of the survivors so far", so an unmeasured row must not outrank a
+    measured clean one on composite alone.
+
+    A blank rep_* column is what a sequence whose seeds all failed before the
+    confidence parse leaves in cross_sequence_summary.csv.
+    """
+    out = tmp_path / "summary.png"
+    unmeasured = dict(BOLTZ_CONF_ALL_PASS, rep_ipae_median="")
+    cross = [
+        orthogonal_cross_row(mpnn_sequence="design_1_seq_0", cross_tier="A",
+                             composite=0.90, boltz_conf=unmeasured),
+        orthogonal_cross_row(mpnn_sequence="design_2_seq_0", cross_tier="A",
+                             composite=0.10),
+    ]
+    with figures_kept() as figs:
+        op.plot_combined_cohort_orthogonal_summary(cross, {}, str(out))
+        labels = _ticklabels(figs()[-1].axes[0], "y")
+    assert labels == ["A  d2_s0", "A  d1_s0"]
 
 
 def test_combined_summary_sorts_a_missing_composite_to_the_bottom(tmp_path):
@@ -858,3 +944,36 @@ def test_main_reports_a_failing_plot_without_aborting_the_rest(
     assert "FAILED: RuntimeError: synthetic failure" in capsys.readouterr().out
     assert not (outdir / "orthogonal_af3_vs_boltz.png").exists()
     assert_png_not_blank(outdir / "orthogonal_filter_cascade.png")
+
+
+def test_main_says_which_plots_it_skipped_for_want_of_data(tmp_path,
+                                                           monkeypatch,
+                                                           capsys):
+    """A plot returning False is a different event from one raising, and the
+    log distinguishes them. Survivors exist but the cross-summary CSV is
+    header-only, so the two plots that need a composite score have nothing to
+    join against: metrics-vs-composite and the combined cohort summary both
+    report "skipped", while the two that read only the survivors CSV are
+    built.
+
+    They are reported rather than passed over because the Nextflow stage
+    publishes a fixed figure list, and a figure missing without a line in the
+    log is indistinguishable from a stage that never ran.
+    """
+    surv_csv, cross_csv = _write_pair(
+        tmp_path, [_clean_survivor("design_0_seq_0")], [])
+    outdir = tmp_path / "plots"
+    monkeypatch.setattr(sys, "argv", [
+        "orthogonal_metrics_plots.py", "--survivors-csv", str(surv_csv),
+        "--cross-summary-csv", str(cross_csv), "--outdir", str(outdir)])
+    assert op.main() == 0
+
+    out = capsys.readouterr().out
+    assert out.count("(skipped — no data)") == 2
+    assert "FAILED" not in out
+    assert_png_not_blank(outdir / "orthogonal_af3_vs_boltz.png")
+    assert_png_not_blank(outdir / "orthogonal_filter_cascade.png")
+    # The two skipped plots still write their placeholder, which is what makes
+    # the published list complete even on this path.
+    assert (outdir / "orthogonal_metrics_vs_composite.png").exists()
+    assert (outdir / "orthogonal_combined_cohort_summary.png").exists()

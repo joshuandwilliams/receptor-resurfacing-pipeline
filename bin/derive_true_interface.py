@@ -79,7 +79,7 @@ def find_design_entry(metrics, design_id):
         if key in (ids["bare"], ids["with_pdb"]):
             return entry
         if key.endswith(".pdb") and key[:-4] == ids["bare"]:
-            return entry
+            return entry  # pragma: no cover - normalise_design_id makes with_pdb == bare + '.pdb', so this clause can only be true when the check above already matched
     available = sorted(
         str(e.get("design") or e.get("name") or "?") for e in designs
     )
@@ -178,7 +178,7 @@ def cross_check_design_region(design_region_path, interface_indices_0based):
         for token in line.replace(",", " ").split():
             token = token.strip()
             if not token:
-                continue
+                continue  # pragma: no cover - str.split() never yields an empty token
             if "-" in token:
                 try:
                     lo, hi = token.split("-", 1)
@@ -282,7 +282,7 @@ def main():
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
 
-    if not indices_0based:
+    if not indices_0based:  # pragma: no cover - derive_positional_indices raises on an unmatched resnum, so it never returns an empty list
         print("ERROR: derivation produced an empty index list",
               file=sys.stderr)
         return 2
