@@ -21,12 +21,13 @@ on the correct side of every threshold in extract_passing, so the expected
 classification is a property of the call site, not of the numbers.
 
 `passing_row` builds a passing_summary.csv row, the per-sequence file the
-cohort aggregation reads. Its column set comes from
-`extract_passing.OUTPUT_FIELDS`, which is the code that writes the file.
+cohort emitter and the cross-sequence aggregation both read. Its column set
+comes from `extract_passing.OUTPUT_FIELDS`, which is the code that writes the
+file, so a column this builder does not know is one production never writes.
 
 `cohort_tree` assembles the first three into the runs/ layout the two scripts
 walk, and `write_passing_summary` writes one sequence's passing_summary.csv
-for the aggregation to read.
+for them to read.
 
 Column names are taken from the committed reference set under
 tests/negative_steering/example_output_files/, never from docstrings. Each
@@ -182,7 +183,9 @@ _SEED_DEFAULTS: Dict[str, str] = {
 #   outcome                 which prediction counts as the sequence's final
 #
 # Every other column is blank, which is what the writer emits for a metric a
-# run did not produce.
+# run did not produce.  passing_row() fills the confidence medians on top of
+# this, because a row read for its tier and a row read for its confidence flag
+# are the same row.
 _PASSING_DEFAULTS: Dict[str, str] = {col: "" for col in PASSING_SUMMARY_COLUMNS}
 _PASSING_DEFAULTS.update({
     "rank_by_composite_score": "1",
@@ -272,18 +275,58 @@ def cross_row(name: str, **overrides) -> Dict[str, str]:
     return _checked(_CROSS_DEFAULTS, overrides, "cross_row")
 
 
-def passing_row(**overrides) -> Dict[str, str]:
+# The confidence medians passing_row() adds on top of _PASSING_DEFAULTS.  Each
+# sits on the passing side of the matching threshold in
+# extract_passing._compute_confidence_flag, so the default row's
+# confidence_flag of "ok" follows from these numbers rather than being
+# asserted beside them.
+_PASSING_CONFIDENT = {
+    "weighted_jaccard_median": 0.80,
+    "complex_plddt_median": 0.92,
+    "ipae_median": 4.0,
+    "pae_pass_frac_median": 0.80,
+    "iptm_median": 0.72,
+}
+
+
+def passing_row(*, n_pass=3, ra_eff: float = 2.0,
+                true_jaccard: float = 0.80, **overrides) -> Dict[str, str]:
     """One passing_summary.csv row, every OUTPUT_FIELDS column present.
 
     The default is a tier-A sequence: 3 of 3 seeds passed, ra_eff 2.0 A and
-    true Jaccard 0.80, so a test that wants a different tier says so by
-    naming `n_pass`.
+    true Jaccard 0.80, so a test that wants a different tier says so by naming
+    `n_pass`.  The composite the cohort emitter scores is
+    `true_jaccard - 0.05 * ra_eff`, which for the defaults is
+    0.80 - 0.05 x 2.0 = 0.70.
+
+    `weighted_jaccard_median` follows `true_jaccard` unless overridden.  A row
+    whose true overlap moved and whose weighted overlap did not is not a shape
+    any run produces.
     """
-    return _checked(_PASSING_DEFAULTS, overrides, "passing_row")
+    base = dict(_PASSING_CONFIDENT)
+    base["weighted_jaccard_median"] = true_jaccard
+    base.update({
+        "n_pass": n_pass,
+        "ra_eff_vs_truth_median": ra_eff,
+        "true_jaccard_median": true_jaccard,
+    })
+    base.update(overrides)
+    return _checked(_PASSING_DEFAULTS, base, "passing_row")
 
 
-def write_passing_summary(path: Path, rows: List[Dict[str, str]]) -> Path:
-    """One sequence's passing_summary.csv at `path`, parents created."""
+def write_passing_summary(target: Path, rows: List[Dict[str, str]]) -> Path:
+    """One sequence's passing_summary.csv, parents created.
+
+    `target` is either the file itself or the sequence directory holding it,
+    decided by the file name.  The two callers hold different halves of the
+    same path: the cohort emitter is handed a directory to walk, and the
+    aggregation is handed a file to read.
+
+    An empty row list writes a header-only file, which is what a sequence
+    whose every prediction failed the eligibility gate leaves on disk.
+    """
+    path = target if target.name == "passing_summary.csv" \
+        else target / "passing_summary.csv"
     return write_csv(path, rows, PASSING_SUMMARY_COLUMNS)
 
 
