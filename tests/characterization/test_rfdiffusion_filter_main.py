@@ -209,7 +209,7 @@ def test_the_contact_cutoff_reaches_the_contact_count(tmp_path):
 @pytest.mark.logic
 def test_a_hotspot_list_is_accepted_and_does_not_crash(tmp_path):
     """hotspot_residues is parsed and written into the metrics but does not
-    gate, which notes/things_to_fix.md records under 'min_hotspot_frac does
+    gate, which docs/known_defects.md records under '--min-hotspot-frac does
     not read the hotspot list'."""
     inp, designs = _stage(tmp_path, n_designs=2)
     assert _run(tmp_path, inp, designs, hotspot="B2,B3") == 0

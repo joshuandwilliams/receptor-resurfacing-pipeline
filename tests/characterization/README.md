@@ -10,7 +10,7 @@ The reference outputs live under `tests/full_test_run/example_output_files/`. Th
 
 A test failing during refactoring does **not** by itself mean the refactor is wrong. It means behavior changed. Evaluate the change on its merits. A refactor that *fixes* a latent bug produces a failure that should be welcomed, investigated, and (after confirmation) used to update the reference output via the manual procedure below.
 
-The full framing is in `notes/inventory/11_phase_2_plan.md` §1.
+The full framing is in `resurfacing-experiments' notes/inventory/11_phase_2_plan.md` §1.
 
 ## Quick-start invocations
 
@@ -83,7 +83,7 @@ Comparator modules (`csv_compare.py`, `json_compare.py`, `png_compare.py`) and t
 | `PNG-PERCEPTUAL` | Most plots | Both files exist and parse; sizes within ±5%; SSIM ≥ `ssim_threshold` (default 0.95). |
 | `PNG-EXISTS` | Highly-stochastic plots | Both files exist and are non-empty (escape hatch from `PNG-PERCEPTUAL`). |
 
-Per-file mappings live in `notes/inventory/11_phase_2_plan.md` §2.
+Per-file mappings live in `resurfacing-experiments' notes/inventory/11_phase_2_plan.md` §2.
 
 ## Manual reference-update procedure
 

@@ -10,9 +10,9 @@ rather than restating the implementation:
     AF3 ra_eff       informational only, gating until 2026-04-28
     interface_pLDDT  never checked, and --filter-plddt-min has no effect
 
-That last one is what `notes/things_to_fix.md` records under "Interface pLDDT
-never reaches the output table, and its threshold is dead". The test here
-makes it a property the code must keep rather than a note someone has to find.
+That last one is what `docs/known_defects.md` records under "`--filter-plddt-min`
+is required and has no effect". The test here makes it a property the code
+must keep rather than a note someone has to find.
 """
 from __future__ import annotations
 
@@ -137,7 +137,7 @@ def test_rosetta_ddg_is_carried_but_never_thresholded():
 
 @pytest.mark.logic
 def test_interface_plddt_is_never_checked_and_its_threshold_is_dead():
-    """notes/things_to_fix.md records this. The flag is required by the CLI
+    """docs/known_defects.md records this. The flag is required by the CLI
     so the Nextflow caller need not change, and it has no effect.
 
     Both a pLDDT far below the minimum and a changed minimum leave the row

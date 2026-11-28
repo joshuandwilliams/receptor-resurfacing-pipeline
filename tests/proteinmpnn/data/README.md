@@ -25,7 +25,7 @@ sequence, effector sequence, and `receptor_start_pdb` offset.
 
 Identical to `tests/rfdiffusion/data/af3_pikp1_native_avrpikf_complex.pdb`.
 The file is duplicated rather than symlinked to keep test fixtures
-self-contained, per `notes/inventory/14_phase_2_revision_per_module_tests.md` §2.4.
+self-contained, per `resurfacing-experiments' notes/inventory/14_phase_2_revision_per_module_tests.md` §2.4.
 
 ### `rosetta_passing/design_<N>.pdb`
 
@@ -51,7 +51,7 @@ Per-file shape:
   Observe which of the resulting `num_seqs * 2 = 8` sequences pass
   `mpnn_top_n=8` selection.
 
-See `notes/inventory/15_discovery_run_path_coverage.md` §ProteinMPNN
+See `resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md` §ProteinMPNN
 for candidate-selection rationale and verification commands. That
 section carries a path correction. MPNN's `top_metadata.csv` is
 published to `${params.outdir}/sequences/`, not `${params.outdir}/mpnn/`.

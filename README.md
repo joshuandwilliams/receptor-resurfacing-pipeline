@@ -44,9 +44,11 @@ All work is on `main`. It is the only branch. The `phase4-impl` and
 plans the remediation this codebase is going through.
 [`notes/upstream_parity_plan.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/upstream_parity_plan.md) covers the
 work to bring it in line with the engine repository.
-[`docs/known_defects.md`](docs/known_defects.md) lists eight known
-defects and six deliberate oddities that read like defects.  Each is verified
-against the code and pinned by a test, so none can change silently.
+[`docs/known_defects.md`](docs/known_defects.md) lists ten known defects and
+eight deliberate oddities that read like defects.  Each is verified against
+the code, and every defect but one is pinned by a test, so it cannot change
+silently.  The exception is defect 9, whose decision is made inside the
+negative-steering engine rather than here.
 
 [`notes/SESSION_HANDOFF.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/SESSION_HANDOFF.md)
 and
