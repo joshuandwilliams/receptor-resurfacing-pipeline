@@ -135,11 +135,13 @@ tests/       Per-module tests, characterization tests, reference data,
              and the curated fixtures each per-module test runs against
 containers/  Singularity .def recipes; image + JDK symlinks (git-ignored) go here
 
-scripts/     Repo tooling (sync_to_hpc.sh, check_environment.slurm.sh, …)
+scripts/     Everything run by hand: the two SLURM launchers, the site.conf
+             loader, the cluster pre-flight check and the fixture-refresh
+             helpers.  scripts/README.md indexes them.
 main.nf      Top-level workflow
+resample_mpnn.nf  Second workflow: re-sequence one existing design
 nextflow.config   Per-process SLURM resources; partitions come from site.conf
 params_example.yml   Annotated parameter starter
-run_pipeline.slurm.sh   SLURM submission wrapper
 site.conf.example   Every site-specific setting; copy to the gitignored site.conf
 ```
 
@@ -165,7 +167,7 @@ The pipeline runs on HPC. The local Mac repo is for editing only.
 Submit a run with:
 
 ```bash
-sbatch run_pipeline.slurm.sh ./params_full_test.yml
+sbatch scripts/run_pipeline.slurm.sh ./params_full_test.yml
 ```
 
 Copy [`params_example.yml`](params_example.yml) as a starting point

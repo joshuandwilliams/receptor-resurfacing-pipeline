@@ -30,8 +30,15 @@ class TestDefaults:
         t = pt.PipelineInternalThresholds.default()
         assert t.steered_ra_eff == 5.0
         assert t.reverted_ra_eff == 5.0
-        assert t.cold_start_rmsd_threshold == 6.0
         assert t.intact_threshold == 5.0
+        # Equal to steered_ra_eff on purpose, and asserted against it rather
+        # than against a literal, because a gap between the two is the defect
+        # this value was changed to remove.  The engine skips steering when
+        # every cold-start seed is within cold_start_rmsd_threshold, and
+        # steered_ra_eff is the bar for counting as correctly placed, so any
+        # gap is a band where a sequence is skipped as correct and then scored
+        # as incorrect.
+        assert t.cold_start_rmsd_threshold == t.steered_ra_eff
 
     def test_default_confidence_thresholds(self):
         """Match the extract_passing.py:_compute_confidence_flag defaults."""

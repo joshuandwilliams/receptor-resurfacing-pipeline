@@ -1,8 +1,8 @@
 # scripts/
 
-Operational helpers for running the pipeline on a cluster and for maintaining
-its test fixtures. Nothing here is invoked by `main.nf`. Everything in `bin/`
-is. Everything here is run by hand.
+Everything run by hand: the two workflow launchers, site configuration, the
+cluster pre-flight check, and the test-fixture helpers. Nothing here is invoked
+by `main.nf`. Everything in `bin/` is.
 
 Two scripts that used to live here have moved to
 [`resurfacing-experiments`](https://github.com/joshuandwilliams/resurfacing-experiments).
@@ -40,6 +40,21 @@ No script in this repository hardcodes a partition.
 `sbatch -p "$RECEPTOR_PARTITION_GPU" scripts/check_environment.slurm.sh`. A
 `sbatch -p` on the command line beats both the environment and a header
 line.
+
+## Launching a run
+
+| | |
+|---|---|
+| `run_pipeline.slurm.sh` | Submits `main.nf`. `sbatch scripts/run_pipeline.slurm.sh <params.yml> [extra nextflow args]`. |
+| `run_resample_mpnn.slurm.sh` | Submits `resample_mpnn.nf`, which regenerates ProteinMPNN sequences for one already-generated RFdiffusion design and carries them through QC, negative steering and orthogonal validation. |
+
+Both resolve the repository root from their own location, so they work from any
+working directory, and `RECEPTOR_PIPELINE_DIR` in `site.conf` overrides it.
+The run's `work/` and `tmp/` go next to the params file, not next to the
+checkout, so one checkout serves many campaigns.
+
+Both were at the repository root until 2026-11-28. Anything that still says
+`sbatch run_pipeline.slurm.sh` wants `scripts/` in front of it.
 
 ## Cluster operations
 

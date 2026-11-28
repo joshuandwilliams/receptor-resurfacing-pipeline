@@ -19,7 +19,7 @@
 #
 # full_test_run runs the end-to-end main.nf pipeline against
 # tests/full_test_run/params_full_test.yml.  It uses the project-root
-# run_pipeline.slurm.sh launcher (not a per-module test wrapper).  ETA
+# scripts/run_pipeline.slurm.sh launcher (not a per-module test wrapper).  ETA
 # is ~24h+ depending on GPU queue.  --no-clean preserves Nextflow state
 # (work/, .nextflow*) so a follow-up sbatch with --resume can continue
 # an interrupted run.
@@ -161,12 +161,12 @@ submit_one() {
     [ -n "${RECEPTOR_PARTITION_CPU:-}" ] && _sb+=(-p "${RECEPTOR_PARTITION_CPU}")
 
     # full_test_run is the end-to-end pipeline run, not a per-module
-    # test.  Its launcher lives at the repo root (run_pipeline.slurm.sh)
+    # test.  Its launcher lives in scripts/ (scripts/run_pipeline.slurm.sh)
     # and takes a params file as an argument.  Special-case it here so
     # the dispatcher's clean + sbatch flow still applies.
     if [ "${module}" = "full_test_run" ]; then
         local repo_root="$(dirname "${SCRIPT_DIR}")"
-        local pipeline_script="${repo_root}/run_pipeline.slurm.sh"
+        local pipeline_script="${repo_root}/scripts/run_pipeline.slurm.sh"
         local params_file="${mod_dir}/params_full_test.yml"
         if [ ! -f "${pipeline_script}" ]; then
             echo "[${module}] SKIP: pipeline launcher not found: ${pipeline_script}" >&2

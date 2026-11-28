@@ -52,14 +52,20 @@ class PipelineInternalThresholds:
     # placed when ra_eff < cutoff.  See
     # stage_result.StageResult.n_correctly_placed.
     # `cold_start_rmsd_threshold` mirrors
-    # `params.negsteer_rmsd_threshold` (default 6.0 — main.nf:165),
+    # `params.negsteer_rmsd_threshold` (default 5.0 — main.nf:165),
     # which the negative-steering engine takes as --rmsd-threshold.  No
-    # module in `bin/` reads this field yet.
+    # module in `bin/` reads this field yet.  It is equal to
+    # `steered_ra_eff` on purpose: the engine skips steering when every
+    # cold-start seed is within this, and `steered_ra_eff` is the bar a
+    # prediction must clear to count as correctly placed, so a gap
+    # between the two is a band in which a sequence is skipped as
+    # already-correct and then scored as not correctly placed.  It was
+    # 6.0 against 5.0 until 2026-11-28.
     # `intact_threshold` is the receptor-fold-quality bar used by the
     # intact check (independent_receptor_rmsd < this).
     steered_ra_eff: float = 5.0
     reverted_ra_eff: float = 5.0
-    cold_start_rmsd_threshold: float = 6.0
+    cold_start_rmsd_threshold: float = 5.0
     intact_threshold: float = 5.0
 
     # ── Confidence thresholds (consumed by extract_passing) ───────────

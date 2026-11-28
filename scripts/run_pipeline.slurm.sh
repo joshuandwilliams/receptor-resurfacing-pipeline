@@ -14,13 +14,13 @@
 # No -p: the partition is site-specific.  Set RECEPTOR_PARTITION_HEAD in
 # site.conf and submit with scripts/submit.sh, which passes it as `sbatch -p`,
 # where it beats both the environment and a header line.  A plain
-# `sbatch run_pipeline.slurm.sh ...` takes the cluster's default partition.
+# `sbatch scripts/run_pipeline.slurm.sh ...` takes the cluster's default partition.
 
 set -euo pipefail
 
 # ── Usage check ───────────────────────────────────────────────────────────
 if [ "$#" -lt 1 ]; then
-    echo "Usage: sbatch run_pipeline.slurm.sh <path/to/params.yml> [extra nextflow args]"
+    echo "Usage: sbatch scripts/run_pipeline.slurm.sh <path/to/params.yml> [extra nextflow args]"
     echo ""
     echo "Params file can specify either:"
     echo "  pdb_file:          Pre-docked complex PDB (skips the pose solver)"
@@ -42,10 +42,14 @@ fi
 # ── Paths ─────────────────────────────────────────────────────────────────
 # Load site settings, then resolve the repository root.  SLURM_SUBMIT_DIR is
 # the directory sbatch was called from, which is the usual case.
+# This script lives in scripts/, so the repository root is one level up.
+# Both are resolved from BASH_SOURCE rather than from the working directory,
+# so `sbatch /any/path/scripts/run_pipeline.slurm.sh` works from anywhere.
 _SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_REPO_ROOT="$(cd "${_SELF_DIR}/.." && pwd)"
 # shellcheck source=scripts/site_conf.sh
-source "${_SELF_DIR}/scripts/site_conf.sh"
-PIPELINE_DIR="${RECEPTOR_PIPELINE_DIR:-${_SELF_DIR}}"
+source "${_SELF_DIR}/site_conf.sh"
+PIPELINE_DIR="${RECEPTOR_PIPELINE_DIR:-${_REPO_ROOT}}"
 NEXTFLOW_IMG="${PIPELINE_DIR}/containers/NextFlow.img"
 # Combined container providing RFDiffusion, ProteinMPNN and MMseqs2.
 # Its filename/recipe still bundle HADDOCK3, but the haddock3 CLI is
