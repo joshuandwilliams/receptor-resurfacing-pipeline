@@ -419,8 +419,7 @@ workflow {
         plan_extra_args,
         params.negsteer_postprocess_rmsd_threshold,
         params.negsteer_postprocess_metric_column,
-        params.negsteer_postprocess_contact_cutoff,
-        Channel.value(file("${projectDir}/bin/negative_steering_run_one.sh"))
+        params.negsteer_postprocess_contact_cutoff
     )
 
     // -- 4f-bis: Negative controls ------------------------------------
@@ -468,8 +467,7 @@ workflow {
             params.negsteer_postprocess_rmsd_threshold,
             params.negsteer_postprocess_metric_column,
             params.negsteer_postprocess_contact_cutoff,
-            Channel.value(file("${projectDir}/bin/build_control_sequences.py")),
-            Channel.value(file("${projectDir}/bin/negative_steering_run_one.sh"))
+            Channel.value(file("${projectDir}/bin/build_control_sequences.py"))
         )
 
         all_workdirs_ch = NEGSTEER_RUN_ONE.out.per_sequence_workdir
