@@ -166,9 +166,17 @@ def test_confidence_flag_treats_a_missing_metric_as_passing():
 
 @pytest.mark.logic
 def test_confidence_flag_ignores_an_unparseable_metric():
-    """A non-numeric value is skipped rather than crashing the run."""
+    """A non-numeric value is skipped rather than crashing the run.
+
+    This used to be the only guard against a value that is not a number,
+    and it still handles the string case.  A parseable nan now takes the
+    separate path below instead of falling through to `ok`, so the two
+    are asserted together here to keep the distinction visible.
+    """
     assert ep._compute_confidence_flag(
         {**_CLEAN_CONFIDENCE, "iptm_median": "abc"}) == "ok"
+    assert ep._compute_confidence_flag(
+        {**_CLEAN_CONFIDENCE, "iptm_median": "nan"}) == "unmeasured_iptm"
 
 
 @pytest.mark.logic
@@ -180,27 +188,52 @@ def test_confidence_flag_thresholds_can_be_overridden():
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Known defect, reported rather than fixed: nan compares False against "
-    "every threshold, so a nan median is flagged 'ok'.  Changing it would "
-    "change the confidence_flag column of committed passing_summary.csv "
-    "output."))
 def test_a_nan_metric_must_not_be_reported_as_confident():
-    """A nan median is not evidence of confidence, so it should flag.
+    """A nan median is not evidence of confidence, so it flags.
 
-    `float('nan') < 0.30` is False, as is `float('nan') > 15.0`, so every
-    one of the four comparisons in `_compute_confidence_flag` skips a nan
-    and the row comes out `ok`.  That reads as "the typical prediction
-    passed the confidence filter" when in fact no usable number exists.
+    `float('nan') < 0.30` is False, as is `float('nan') > 15.0`, so a nan
+    used to skip all four comparisons and the row came out `ok`.  That
+    read as "the typical prediction passed the confidence filter" when no
+    usable number existed.
 
     Contrast `cross_sequence_summary._try_float`, which rejects nan
-    explicitly so a nan ra_eff cannot be ranked.  This test asserts the
-    same standard here.
+    explicitly so a nan ra_eff cannot be ranked.  This test holds
+    `_compute_confidence_flag` to the same standard.
     """
     assert ep._compute_confidence_flag(
         {**_CLEAN_CONFIDENCE, "iptm_median": "nan"}) != "ok"
     assert ep._compute_confidence_flag(
         {**_CLEAN_CONFIDENCE, "ipae_median": "nan"}) != "ok"
+
+
+@pytest.mark.logic
+@pytest.mark.parametrize("column,flag", [
+    ("pae_pass_frac_median", "unmeasured_pass_frac"),
+    ("iptm_median", "unmeasured_iptm"),
+    ("complex_plddt_median", "unmeasured_plddt"),
+    ("ipae_median", "unmeasured_ipae"),
+])
+def test_a_nan_median_names_the_metric_it_could_not_measure(column, flag):
+    """Each of the four metrics has its own unmeasured_ trigger.
+
+    The trigger is distinct from that metric's low_ or high_ trigger, so
+    a reader can tell a measured failure from an absent measurement
+    without opening the per-seed file.
+    """
+    assert ep._compute_confidence_flag(
+        {**_CLEAN_CONFIDENCE, column: "nan"}) == flag
+
+
+@pytest.mark.logic
+def test_a_nan_median_alongside_a_low_one_collapses_to_multiple():
+    """Two triggers give `multiple`, whichever kind each one is.
+
+    iptm is nan and ipae is 99.0, so one unmeasured trigger and one
+    high_ipae trigger are raised together.
+    """
+    assert ep._compute_confidence_flag(
+        {**_CLEAN_CONFIDENCE, "iptm_median": "nan",
+         "ipae_median": "99.0"}) == "multiple"
 
 
 # ── Reverted-mutation summarisation ──────────────────────────────────
