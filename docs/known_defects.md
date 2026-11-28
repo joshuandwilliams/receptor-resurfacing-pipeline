@@ -222,6 +222,29 @@ Pinned by `tests/characterization/test_rfdiffusion_filter_mapping.py::test_an_in
 `test_an_inverted_denovo_range_is_accepted_as_written` asserting today's
 behaviour.
 
+### Why the second parser exists at all
+
+`bin/contig_spec.py` is the typed parser and the only place the grammar is
+written down. Two of the three readers go through it:
+
+    contig_utils.parse_block_segments             adapter, contig_utils.py:80-91
+    pipeline_correct_sequences.parse_contig_segments   adapter, :40-43
+
+Both say so in their own docstrings. `contig_utils.py:94-95`'s empty-chain guard
+is unreachable precisely because `ContigSpec.from_string` can never return a
+spec with no chains, which is how the delegation is visible from the outside.
+
+`rfdiffusion_filter._parse_receptor_segments` is the third reader and the only
+one that hand-rolls the grammar, splitting on `/` and calling `int()` itself.
+`rfdiffusion_filter.py` already imports `contig_utils`, so the validated
+parser is in scope in that module and goes unused.
+
+That makes this defect and the duplication the same thing. Routing
+`_parse_receptor_segments` through `ContigSpec` removes the second grammar and
+the missing validation together, and it is the one substantial simplification
+left in `bin/`. It is held back for the reason above, that it turns a silent
+mis-mapping into a raised error partway through a stage.
+
 ---
 
 ## 9. The two negative-steering RMSD thresholds disagree
@@ -353,34 +376,44 @@ populated one.
 Nothing downstream reads columns from an empty file today, which is why it has
 not bitten.
 
-## The shape-complementarity gate exists twice, with two thresholds
+## The shape-complementarity gate exists twice, and the backbone one is inert
 
 `modules/rosetta_filtering.nf` and `modules/negsteer_rosetta_metrics.nf`
 
 Both run Rosetta's InterfaceAnalyzer, on different structures, behind
-different thresholds. Conflating them is easy and gives the wrong reading of
-either.
+different thresholds. Reading one gate's numbers as the other's is easy and
+gives the wrong answer about both.
 
-`rosetta_filtering.nf` scores the RFdiffusion backbone (`-s ${design_pdb}`).
-RFdiffusion writes N, CA, C and O only, with de novo positions labelled
-glycine, so InterfaceAnalyzer builds side chains for the retained scaffold and
-scores the design region on backbone alone. That is why the campaign sets
-`sc_threshold: 0.3` against Rosetta's 0.62 default.
+**The backbone gate.** `rosetta_filtering.nf` scores the RFdiffusion backbone
+(`-s ${design_pdb}`). RFdiffusion writes N, CA, C and O only, with de novo
+positions labelled glycine, so InterfaceAnalyzer builds side chains for the
+retained scaffold and scores the design region on backbone alone. The campaign
+sets `sc_threshold: 0.3` against Rosetta's 0.62 default for that reason.
 
-`negsteer_rosetta_metrics.nf` scores the relaxed canonical Boltz pose, which
-is all-atom. That is the `sc` column in the survivors table, gated by
-`orthogonal_filter_sc_min: 0.55`.
+It never fires. The campaign's own published
+`results/rosetta_filtering/rosetta_filter_summary.json` reads
+`{"n_total": 64, "n_passing": 64, "n_filtered": 0, "sc_threshold": 0.3,
+"filtered_designs": []}`, and the 64 Sc values in
+`rosetta_filter_metrics.json` run 0.444 to 0.611 with a median of 0.540. The
+floor of that range sits 0.144 above the threshold. At Rosetta's 0.62 default
+all 64 would have been rejected instead.
 
-The second gate is not inert.
+So the gate as configured passes everything, and at the documented default it
+would pass nothing. Either keep the value as a diagnostic and drop the gate,
+or replace it with a measure that works on a glycine backbone.
+
+**The all-atom gate.** `negsteer_rosetta_metrics.nf` scores the relaxed
+canonical Boltz pose, which has side chains. That is the `sc` column in the
+survivors table, gated by `orthogonal_filter_sc_min: 0.55`, and it does fire.
 `analyses/06-confidence-and-biophysical-metrics/data/crystal_full_test_contig.survivors.csv`
-holds 130 rows with Sc from 0.454 to 0.774, median 0.667, and 7 of them carry
-an `sc_too_low` flag at 0.454, 0.480, 0.519, 0.534, 0.539, 0.544 and 0.546.
-Ten rows fail `passes_orthogonal_filters` in total, the union of those 7 and
-four `bsa_too_low` rows with one row carrying both.
+holds 130 rows with Sc from 0.454 to 0.774, median 0.667, and 7 carry an
+`sc_too_low` flag at 0.454, 0.480, 0.519, 0.534, 0.539, 0.544 and 0.546. Ten
+rows fail `passes_orthogonal_filters` altogether, the union of those 7 and
+four `bsa_too_low` rows, with one row in both.
 
-The residual question is the first gate, not the second. Scoring shape
-complementarity on a glycine backbone measures something, and whether 0.3 is
-the right line on it has not been established either way.
+The two distributions are different populations, which is the point. 0.444 to
+0.611 on 64 backbones, 0.454 to 0.774 on 130 all-atom poses. A threshold
+argued from one does not transfer to the other.
 
 ## MDAnalysis is installed and never imported
 
