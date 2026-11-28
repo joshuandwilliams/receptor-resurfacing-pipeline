@@ -20,6 +20,9 @@ mistaken for a bug by the next reader.
 
 ## Why these are not fixed
 
+Nine of the ten are still open. Defect 9 is fixed, and the entry is kept
+because every committed campaign ran with it.
+
 Seven of the ten change what a stage writes, which is why they are pinned
 rather than fixed: 1, 2, 3, 5, 6, 7 and 10. The AVR-PikF campaign's
 `passing_summary.csv`, `cross_sequence_summary.csv` and
@@ -32,10 +35,7 @@ and there is no way to tell from the file which version produced it.
 So the order is: pin the defect, then fix it in a change that also re-runs the
 campaign and replaces the committed outputs together. Not before.
 
-Three are exceptions. Defects 4 and 8 can be fixed on their own. Defect 9 is
-not this repository's to fix, because the skip decision is made inside
-`structure-negative-steering`, which this repository calls as an installed
-tool.
+Defects 4 and 8 are the exceptions, and both can be fixed on their own.
 
 MMseqs2 was present when the campaign ran, so defect 4's missing-binary path
 was never taken and no committed output depends on it. The evidence is the
@@ -247,10 +247,12 @@ mis-mapping into a raised error partway through a stage.
 
 ---
 
-## 9. The two negative-steering RMSD thresholds disagree
+## 9. The two negative-steering RMSD thresholds disagreed — FIXED 2026-11-28
 
-`negsteer_rmsd_threshold` and `negsteer_postprocess_rmsd_threshold`, both in
-every campaign `params.yml`
+`negsteer_rmsd_threshold` and `negsteer_postprocess_rmsd_threshold`
+
+**Resolved.** Both are now 5.0. Kept here because every committed campaign ran
+with the gap, so any figure drawn from a run before 2026-11-28 carries it.
 
 The engine decides a sequence needs no steering when every cold-start seed is
 intact and within `rmsd_threshold`. Its own message says so:
@@ -260,21 +262,24 @@ Cold-start all-clean (n/N seeds with ra_eff <= {rmsd_threshold} A and intact)
   - no steering needed.
 ```
 
-The pipeline passes 6.0 for that. It then calls a pose correct at
-`negsteer_postprocess_rmsd_threshold`, which the AVR-PikF campaign sets to 5.0.
+The pipeline passed 6.0 for that, then called a pose correct at
+`negsteer_postprocess_rmsd_threshold`, which every campaign set to 5.0. So a
+sequence whose every cold-start seed landed between 5.0 and 6.0 A was skipped
+as already good and then scored as not correctly posed. It received neither
+steering nor credit, and nothing in its row said which of the two numbers
+decided that.
 
-So a sequence whose every seed lands between 5.0 and 6.0 A is skipped as
-already good and then scored as not correctly posed. It receives neither
-steering nor credit, and nothing in its row says which of the two numbers
-decided its fate.
+Set to 5.0 in `main.nf:165`, `resample_mpnn.nf`, `params_example.yml`,
+`pipeline_thresholds.cold_start_rmsd_threshold`, and both test harnesses. The
+committed campaign `params.yml` files in `resurfacing-experiments` keep 6.0,
+because they record what was actually run.
 
-Collapsing them to one parameter is the fix, unless the split is deliberate,
-in which case the gap between them is the band in which the pipeline declines
-to act and declines to pass.
-
-Not pinned by a test here. The skip decision belongs to
-`structure-negative-steering`, which this repository calls as an installed
-tool, so a test of it belongs in that repository.
+`test_pipeline_thresholds.py` now asserts
+`cold_start_rmsd_threshold == steered_ra_eff` rather than a literal, so the two
+cannot drift apart again without a test failing. That is the pin this defect
+lacked while it was open: the skip decision itself belongs to
+`structure-negative-steering`, but the equality of the two numbers is this
+repository's to hold.
 
 ## 10. Top-N selection reads the wrong score
 
@@ -399,8 +404,13 @@ floor of that range sits 0.144 above the threshold. At Rosetta's 0.62 default
 all 64 would have been rejected instead.
 
 So the gate as configured passes everything, and at the documented default it
-would pass nothing. Either keep the value as a diagnostic and drop the gate,
-or replace it with a measure that works on a glycine backbone.
+would pass nothing.
+
+**Decided 2026-11-28: the gate stays.** Sc is kept as a per-design diagnostic
+and `sc_threshold: 0.3` is left where it is, because the value may be worth
+something later even though the gate does not currently discriminate. Do not
+"fix" this by raising the threshold toward Rosetta's 0.62 default: on the
+AVR-PikF backbones that rejects all 64 designs.
 
 **The all-atom gate.** `negsteer_rosetta_metrics.nf` scores the relaxed
 canonical Boltz pose, which has side chains. That is the `sc` column in the
