@@ -117,6 +117,30 @@ process RFDIFFUSION {
             ${potential_arg} \\
             diffuser.T=${iterations}
     """
+
+    // Honour num_designs rather than writing a fixed count.  The design
+    // stems set the keys for the three-way join in main.nf step 4d, so a
+    // stub that wrote one design would leave that fan-out untested.
+    //
+    // Each design carries both chains because every post-RFDiffusion
+    // consumer assumes A = receptor and B = effector, which
+    // rfdiffusion_filter.py:write_split_pdb hardcodes.
+    stub:
+    """
+    mkdir -p traj
+
+    for i in \$(seq 0 \$(( ${num_designs} - 1 ))); do
+        printf 'ATOM      1  CA  GLY A   1       0.000   0.000   0.000  1.00  0.00           C\\n' \\
+            > design_\${i}.pdb
+        printf 'ATOM      2  CA  GLY B   1       5.000   0.000   0.000  1.00  0.00           C\\nEND\\n' \\
+            >> design_\${i}.pdb
+        # RFdiffusion writes a pickled .trb.  Nothing unpickles it under
+        # -stub-run, and the filter only needs the file to be present to
+        # take its trb branch rather than the contig guess.
+        : > design_\${i}.trb
+        : > traj/design_\${i}_traj.pdb
+    done
+    """
 }
 
 
@@ -192,6 +216,52 @@ process RFDIFFUSION_FILTER {
         echo "WARNING: No designs passed the filter"
     fi
     """
+
+    // rfdiffusion_metrics.json is the one stub output a real consumer
+    // reads rather than treating as opaque.  derive_design_region.py
+    // intersects per_design_design_residues with
+    // receptor_position_order and raises when either is absent or
+    // empty, and derive_true_interface.py does the same with
+    // receptor_contact_residues, so all three are present per design
+    // and the contact residues sit inside the design region exactly as
+    // they do on a real resurfacing design.
+    //
+    // split/ and passing/ reuse the design stems because every stage
+    // from ROSETTA_SC to the three-way join in main.nf step 4d keys on
+    // them.  A stub that renamed them would pass here and strand the
+    // join on a real run.
+    stub:
+    """
+    mkdir -p passing split
+    : > passing_designs.txt
+
+    {
+        printf '{"designs": ['
+        sep=""
+        for pdb in ${design_pdbs}; do
+            stem=\$(basename "\$pdb" .pdb)
+            printf '%s{"design": "%s", "passes_filter": true,' "\$sep" "\$stem"
+            printf ' "receptor_position_order": [1,2,3,4,5,6,7,8,9,10],'
+            printf ' "per_design_design_residues": [3,4,5,6],'
+            printf ' "receptor_contact_residues": [4,5],'
+            printf ' "effector_contact_residues": [1,2],'
+            printf ' "n_contact_pairs": 2, "frac_contacts_in_design": 1.0,'
+            printf ' "motif_rmsd": 0.0, "contact_pairs": [[4,1],[5,2]]}'
+            sep=","
+
+            cp "\$pdb" "passing/\$stem.pdb"
+            cp "\$pdb" "split/\$stem.pdb"
+            printf '%s\\n' "\$pdb" >> passing_designs.txt
+        done
+        printf '], "fixed_residues": [], "hotspot_residues": [],'
+        printf ' "rfdiff_contact_cutoff": ${rfdiff_contact_cutoff},'
+        printf ' "min_hotspot_frac": ${min_hotspot_frac}}\\n'
+    } > rfdiffusion_metrics.json
+
+    N=\$(wc -l < passing_designs.txt | tr -d ' ')
+    printf '{"n_designs": %s, "n_passing": %s, "n_failing": 0}\\n' "\$N" "\$N" \\
+        > filter_summary.json
+    """
 }
 
 
@@ -224,5 +294,14 @@ process RFDIFFUSION_PLOTS {
         ${params.rfdiff_container} \\
         python ${plots_script} \\
             --metrics ${metrics}
+    """
+
+    // One file per plot the real script renders, so a plot dropped from
+    // the script shows up here as a missing name.
+    stub:
+    """
+    for p in rmsd_vs_contacts contact_heatmap frac_contacts_in_design; do
+        : > rfdiff_\${p}.png
+    done
     """
 }
