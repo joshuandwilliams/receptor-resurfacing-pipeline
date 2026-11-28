@@ -34,8 +34,10 @@
 # - To preview without writing, run locally on Mac:
 #       python3 tests/_update_example_dataset_impl.py \
 #           --module rfdiffusion --updated-output-folder <path> --dry-run
-# - After this job completes, sync example_output_files/ back to Mac via
-#   scripts/sync_from_hpc.sh, then commit + push.
+# - After this job completes, copy example_output_files/ back to wherever you
+#   commit from, then commit + push.  The two rsync wrappers that used to do
+#   this were specific to one cluster and one SSH alias, so they moved to
+#   resurfacing-experiments under scripts/maintainer/.
 # -----------------------------------------------------------------------------
 
 set -euo pipefail
@@ -72,10 +74,9 @@ echo ""
 echo "============================================================"
 echo "Update complete: $(date)"
 echo "============================================================"
-echo "Next step (on Mac):"
-echo "  ./scripts/sync_from_hpc.sh"
+echo "Next step, wherever you commit from:"
+echo "  copy this run's tests/<module>/example_output_files/ back"
 echo "  git diff --stat tests/<module>/example_output_files/"
 echo "  git add tests/<module>/example_output_files/"
 echo "  git commit -m \"tests/<module>: regenerate example_output_files\""
 echo "  git push"
-echo "  ./scripts/sync_to_hpc.sh"
