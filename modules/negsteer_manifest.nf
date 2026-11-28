@@ -65,4 +65,60 @@ process EXTRACT_SURVIVOR_MANIFEST {
     head -1 survivor_manifest.csv
     echo "(row count: \$(tail -n +2 survivor_manifest.csv | wc -l))"
     """
+
+    // This is the one stub whose output the DAG dereferences.  The
+    // workflow consumes the manifest via splitCsv and then calls
+    // file() on three of its columns, so those paths must point at
+    // files that exist or the three orthogonal streams fail to stage
+    // their inputs.  They are resolved out of each staged workdir, the
+    // same place the real script reads them from.
+    //
+    // Rows are driven off the extended CSV, with controls dropped and
+    // the tier filter applied, so the survivor fan-out width here is
+    // the width a real run would produce from the same table.
+    stub:
+    """
+    set -euo pipefail
+
+    printf 'seq_name,canonical_pdb_abs,ground_truth_abs,' > survivor_manifest.csv
+    printf 'effector_template_cif_abs,receptor_seq,effector_seq\\n' \\
+        >> survivor_manifest.csv
+
+    awk -F, '
+        NR == 1 {
+            for (i = 1; i <= NF; i++) {
+                if (\$i == "mpnn_sequence") s = i
+                if (\$i == "row_type")      r = i
+                if (\$i == "cross_tier")    t = i
+            }
+            next
+        }
+        { print \$s "\\t" \$r "\\t" \$t }
+    ' ${extended_csv} | while IFS=\$'\\t' read -r name rt tier; do
+        # Controls are diagnostic only and never promoted to the
+        # orthogonal streams.
+        case "\$rt" in control_*) continue ;; esac
+        if [ "${params.orthogonal_tier_filter}" = "abc" ]; then
+            case "\$tier" in A|B|C) ;; *) continue ;; esac
+        fi
+
+        wd="workdirs/\$name"
+        [ -d "\$wd" ] || continue
+
+        canon=\$(readlink -f "\$wd/cycle_0/canonical_prediction.pdb")
+        cif=\$(readlink -f "\$wd/cycle_0/effector_template.cif")
+        # The ground truth is recorded in plan.json by the engine, which
+        # is where the real script reads it from too.
+        gt=\$(sed -n 's/.*"ground_truth": "\\([^"]*\\)".*/\\1/p' \\
+            "\$wd/cycle_0/plan.json")
+        rec=\$(tail -1 "\$wd/inputs/receptor.fasta")
+        eff=\$(tail -1 "\$wd/inputs/effector.fasta")
+
+        printf '%s,%s,%s,%s,%s,%s\\n' \\
+            "\$name" "\$canon" "\$gt" "\$cif" "\$rec" "\$eff" \\
+            >> survivor_manifest.csv
+    done
+
+    echo "stub manifest rows: \$(tail -n +2 survivor_manifest.csv | wc -l | tr -d ' ')"
+    """
 }

@@ -66,4 +66,15 @@ process NEGSTEER_ROSETTA_METRICS {
             --fast-relax-xml ${fastrelax_xml} \\
             --output-csv rosetta_summary.csv
     """
+
+    // The four columns run_rosetta_metrics.py writes, keyed by seq_name
+    // for the merge.  sc sits above orthogonal_filter_sc_min so the
+    // cascade raises no flag on the stub row.
+    stub:
+    """
+    {
+        printf 'seq_name,sc,rosetta_ddg,rosetta_failures\\n'
+        printf '${seq_name},0.70,-30.0,\\n'
+    } > rosetta_summary.csv
+    """
 }
