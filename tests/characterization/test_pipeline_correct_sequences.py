@@ -61,9 +61,39 @@ def test_receptor_chain_lookup_is_case_insensitive():
     ("A1-10/5-5/A21-30 B", "Z"),
 ])
 def test_an_unusable_contig_gives_no_segments_rather_than_raising(contigs, chain):
-    """An exception here would lose the whole run. An empty list makes the
-    caller fall back to the length-based split, which it reports."""
+    """The parser reports an unusable contig as an empty list rather than an
+    exception, so the decision about what to do with it belongs to the caller.
+    Both callers hand it to require_segments, which aborts."""
     assert pcs.parse_contig_segments(contigs, chain) == []
+
+
+# ── require_segments ─────────────────────────────────────────────────
+#
+# The guard both parse_contig_segments call sites go through. An empty segment
+# list is indistinguishable from a contig that fixes nothing, and the
+# difference decides whether ProteinMPNN redesigns a 20-residue design region
+# or the whole 390-residue receptor. A contig with no block for the named
+# receptor chain is always a specification error, so this aborts.
+
+@pytest.mark.logic
+def test_a_non_empty_segment_list_passes_straight_through():
+    """The same object back, not a copy, because the callers assign over their
+    own variable and a copy would hide a later mutation."""
+    segments = [{"type": "fixed", "start": 1, "end": 10}]
+    assert pcs.require_segments(segments, "A1-10/5-5/A21-30 B", "A") is segments
+
+
+@pytest.mark.logic
+def test_an_empty_segment_list_aborts_naming_the_contig_and_the_chain():
+    """Either the chain letter or the contig is wrong and the message cannot
+    know which, so it prints both. Naming only the chain would send a reader
+    looking for a typo in the one place it is not."""
+    with pytest.raises(SystemExit) as exc:
+        pcs.require_segments([], "A1-32/10-20/A46-72/6-6 B", "Z")
+    message = str(exc.value)
+    assert "A1-32/10-20/A46-72/6-6 B" in message
+    assert "'Z'" in message
+    assert "redesign the entire receptor" in message
 
 
 # ── PDB residues ─────────────────────────────────────────────────────
@@ -605,51 +635,54 @@ def test_gen_fixed_positions_needs_somewhere_to_read_pdbs_from(
 
 @pytest.mark.logic
 def test_a_contig_naming_an_absent_chain_frees_the_whole_receptor(
-        tmp_path, monkeypatch, capsys):
-    """--receptor_chain Z matches no chain in the contig, so the segment list
-    is empty and the walk has nothing to hold. The effector is still fixed
-    and every receptor residue is left free.
+        tmp_path, monkeypatch):
+    """What changed: --receptor_chain Z matches no chain in the contig, the
+    segment list is empty, and this test pinned the JSONL that came out of it:
+    the effector fixed and every receptor residue free. The stage exited 0, so
+    ProteinMPNN went on to redesign the receptor's anchors as well as its de
+    novo block and the mistyped chain letter surfaced forty minutes later as
+    metrics nobody could explain.
 
-    This is the current behaviour and it is pinned rather than fixed. It
-    matters because the failure is silent: the stage exits 0, writes a
-    well-formed JSONL, and ProteinMPNN then redesigns the receptor's fixed
-    anchors as well as its de novo block. The sibling `correct` mode at
-    least prints a warning on the same input; this mode prints the empty
-    segment list and nothing else.
+    The defect 6 fix aborts instead. Nothing is written, which is the part
+    asserted here, because a published JSONL is what the next stage reads and
+    a half-written output directory would be worse than none.
     """
     pdb = _merged_pdb(tmp_path / "design_0.pdb", effector_len=4,
                       receptor_len=13)
     out = tmp_path / "out"
     out.mkdir()
-    _run(monkeypatch, mode="gen_fixed_positions", pdb_file=pdb,
-         output_dir=out, receptor_seq="N" * 13, effector_seq="EEEE",
-         contigs="A1-5/3-3/A9-13 B", receptor_chain="Z", num_designs=1)
+    with pytest.raises(SystemExit):
+        _run(monkeypatch, mode="gen_fixed_positions", pdb_file=pdb,
+             output_dir=out, receptor_seq="N" * 13, effector_seq="EEEE",
+             contigs="A1-5/3-3/A9-13 B", receptor_chain="Z", num_designs=1)
 
-    written = json.loads(
-        (out / "fixed_positions_design_0.jsonl").read_text())
-    assert written == {"design_0": {"A": [1, 2, 3, 4]}}
-    assert "Contig segments: []" in capsys.readouterr().out
+    assert list(out.glob("*.jsonl")) == []
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Reported rather than fixed: an empty segment list is indistinguishable "
-    "from a contig that fixes nothing, so gen_fixed_positions writes a JSONL "
-    "freeing the entire receptor and exits 0.  A contig that resolves to no "
-    "segments for the named receptor chain is always a specification error "
-    "and should abort or at least warn.  Adding the check would change the "
-    "stage's exit behaviour on inputs that currently 'succeed', so it is "
-    "pinned here instead."))
 def test_an_empty_segment_list_should_be_reported_as_an_error(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch):
+    """Defect 6, fixed. The xfail marker came off when require_segments landed
+    at both parse_contig_segments call sites. It asked for a warning and the
+    fix went further, because a contig with no block for the named receptor
+    chain is always a specification error rather than a choice to fix nothing.
+
+    The message has to name both halves of the mismatch. Either the chain
+    letter or the contig is wrong and the message cannot know which, so it
+    prints both and lets the reader see which one it did not mean.
+    """
     pdb = _merged_pdb(tmp_path / "design_0.pdb", effector_len=4,
                       receptor_len=13)
     out = tmp_path / "out"
     out.mkdir()
-    _run(monkeypatch, mode="gen_fixed_positions", pdb_file=pdb,
-         output_dir=out, receptor_seq="N" * 13, effector_seq="EEEE",
-         contigs="A1-5/3-3/A9-13 B", receptor_chain="Z", num_designs=1)
-    assert "WARNING" in capsys.readouterr().out
+    with pytest.raises(SystemExit) as exc:
+        _run(monkeypatch, mode="gen_fixed_positions", pdb_file=pdb,
+             output_dir=out, receptor_seq="N" * 13, effector_seq="EEEE",
+             contigs="A1-5/3-3/A9-13 B", receptor_chain="Z", num_designs=1)
+    message = str(exc.value)
+    assert "A1-5/3-3/A9-13 B" in message
+    assert "'Z'" in message
+    assert "redesign the entire receptor" in message
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -869,25 +902,47 @@ def test_correct_is_the_default_mode(tmp_path, monkeypatch):
 
 @pytest.mark.logic
 def test_a_contig_naming_an_absent_chain_corrects_to_an_empty_receptor(
-        tmp_path, monkeypatch, capsys):
-    """--receptor_chain Z resolves to no segments, so the walk has nothing to
-    consume and the corrected receptor is the empty string. The AF2 FASTA is
-    still written, with an empty receptor record.
+        tmp_path, monkeypatch):
+    """What changed: --receptor_chain Z resolves to no segments, the walk had
+    nothing to consume, and this test pinned an AF2 FASTA holding an empty
+    receptor record plus a stdout warning about the accounting. The exit code
+    was 0, so the warning was the only signal and Nextflow read the stage as a
+    success. An empty receptor record then reached structure prediction.
 
-    Unlike gen_fixed_positions this mode does warn, because the accounting
-    check fires: zero accounted residues against a thirteen-residue MPNN
-    receptor. That warning is the only signal, and it goes to stdout rather
-    than changing the exit code, so a Nextflow stage reads the run as a
-    success. Pinned so the warning cannot quietly disappear.
+    The defect 6 fix aborts at this call site too, with the same message the
+    gen_fixed_positions mode gets, and nothing is written. The two modes used
+    to disagree on the same input, one warning and one silent, and now neither
+    produces output at all.
     """
     mpnn = _mpnn_tree(tmp_path, {0: [("1.234", "mmmmmDDDmmmmm/eeee")]})
-    out = _correct(monkeypatch, tmp_path, mpnn, receptor_chain="Z")
-    assert (out / "af2_fastas" / "design_0_seq_0.fasta").read_text() == (
-        ">receptor\n\n>effector\nEEEE\n"
-    )
-    captured = capsys.readouterr().out
-    assert "does not match contig accounting" in captured
-    assert "diff=+13" in captured
+    with pytest.raises(SystemExit) as exc:
+        _correct(monkeypatch, tmp_path, mpnn, receptor_chain="Z")
+    assert "has no segments for receptor chain 'Z'" in str(exc.value)
+    assert not (tmp_path / "out" / "af2_fastas").exists()
+
+
+@pytest.mark.logic
+def test_a_zero_length_denovo_segment_designs_nothing_and_counts_no_changes(
+        tmp_path, monkeypatch):
+    """The contig A1-5/0-0/A6-13 B fixes all thirteen receptor residues and
+    leaves a de novo block of length zero between residues 5 and 6. So the
+    de novo allocation is 0, the designed stretch is the empty string, and the
+    native stretch it replaced is empty too because the gap from residue 6 to
+    residue 6 holds nothing.
+
+    num_changes counts per region by comparing the two strings, and with both
+    of them empty the count is 0 rather than absent. A region reported as a
+    blank instead of a zero would read as a missing measurement downstream,
+    and the corrected receptor has to come back as the whole native sequence.
+    """
+    mpnn = _mpnn_tree(tmp_path, {0: [("1.000", "m" * 13 + "/eeee")]})
+    out = _correct(monkeypatch, tmp_path, mpnn, contigs="A1-5/0-0/A6-13 B")
+    rows = list(csv.DictReader((out / "sequence_metadata.csv").open()))
+    assert rows[0]["corrected_receptor"] == _NATIVE_RECEPTOR
+    assert rows[0]["designed_residues"] == ""
+    assert rows[0]["native_residues"] == ""
+    assert rows[0]["num_changes"] == "0"
+    assert rows[0]["design_region_length_observed"] == "0"
 
 
 @pytest.mark.logic
