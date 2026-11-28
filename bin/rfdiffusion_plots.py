@@ -435,10 +435,13 @@ def _draw_effector_freq_bar(ax_eff, eff_data):
     xticks = list(range(0, n_eff, tick_step))
     last_idx = n_eff - 1
     if last_idx not in xticks:
-        if not xticks or (last_idx - xticks[-1]) >= tick_step:
-            xticks.append(last_idx)
-        else:
-            xticks[-1] = last_idx
+        # The endpoint replaces the last evenly spaced tick rather than
+        # being appended beside it.  `xticks` always holds index 0 and
+        # its last entry is within `tick_step` of the end, so appending
+        # would double a label up against its neighbour.  The appending
+        # branch this replaces could only ever run for n_eff == 0, which
+        # now returns above with an index of -1 unlabelled.
+        xticks[-1] = last_idx
     ax_eff.set_xticks(xticks)
     ax_eff.set_xticklabels([str(eff_range[i]) for i in xticks], fontsize=7)
     ax_eff.set_xlabel("Effector residue", fontsize=9)

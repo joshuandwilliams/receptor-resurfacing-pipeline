@@ -364,6 +364,34 @@ def test_draw_effector_freq_bar_should_tolerate_an_empty_effector_range():
         plt.close(fig)
 
 
+def test_the_effector_bar_labels_the_last_residue_on_the_axis():
+    """Twelve residues, 95..106, at a tick step of 5. The evenly spaced ticks
+    are indices 0, 5 and 10, and the endpoint at index 11 replaces index 10
+    rather than being appended one apart from it, so the labels read 95, 100
+    and 106. An unlabelled endpoint would leave the bar's right edge
+    unreadable."""
+    fig, ax = plt.subplots()
+    try:
+        rp._draw_effector_freq_bar(ax, {"range": list(range(95, 107)),
+                                        "freq": np.zeros(12), "n_eff": 12})
+        assert _ticklabels(ax) == ["95", "100", "106"]
+    finally:
+        plt.close(fig)
+
+
+def test_the_effector_bar_leaves_an_endpoint_that_is_already_a_tick():
+    """Eleven residues, 95..105, put the endpoint at index 10, which the even
+    spacing already covers. Replacing a tick that is already the endpoint
+    would drop the 100 label for nothing."""
+    fig, ax = plt.subplots()
+    try:
+        rp._draw_effector_freq_bar(ax, {"range": list(range(95, 106)),
+                                        "freq": np.zeros(11), "n_eff": 11})
+        assert _ticklabels(ax) == ["95", "100", "105"]
+    finally:
+        plt.close(fig)
+
+
 def test_draw_effector_freq_bar_tolerates_a_count_without_frequencies():
     """The other half of the guard. A range of three residues with no
     frequency array to go with it has no maximum to scale the y axis to, so
