@@ -103,8 +103,11 @@ process NEGSTEER_ORTHOGONAL_METRICS {
         | sed 's/\$/,1.0,1.0,0.5,0.5,1,1,,900.0,4,,0.70,-30.0,,,1/' \\
         >> survivors_with_orthogonal_metrics.csv
 
+    # The trailing `|| true` matters under pipefail.  The AF3 stream is
+    # skip-on-error and reaches this process through ifEmpty([]), so its
+    # directory legitimately holds nothing and ls exits non-zero.
     for stream in af3 biophysical rosetta; do
-        n=\$(ls -1 \${stream}_inputs/*/*.csv 2>/dev/null | wc -l | tr -d ' ')
+        n=\$( (ls -1 \${stream}_inputs/*/*.csv 2>/dev/null || true) | wc -l | tr -d ' ')
         echo "stub merge: \$stream stream staged \$n summary CSV(s)"
     done
     """
