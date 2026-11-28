@@ -89,7 +89,8 @@ params.negsteer_n_cycles             = 1
 // the test box is slow.
 params.negsteer_diffusion_samples    = 5
 params.negsteer_recycling_steps      = 3
-params.negsteer_rmsd_threshold       = 6.0
+// Equal to negsteer_postprocess_rmsd_threshold below.  See main.nf:165.
+params.negsteer_rmsd_threshold       = 5.0
 params.negsteer_contact_cutoff       = 4.5
 
 // Match production — P0-35 closed with kernels DISABLED because the

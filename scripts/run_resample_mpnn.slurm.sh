@@ -19,7 +19,7 @@ set -euo pipefail
 
 # ── Usage check ───────────────────────────────────────────────────────────
 if [ "$#" -lt 1 ]; then
-    echo "Usage: sbatch run_resample_mpnn.slurm.sh <path/to/params.yml> [extra nextflow args]"
+    echo "Usage: sbatch scripts/run_resample_mpnn.slurm.sh <path/to/params.yml> [extra nextflow args]"
     echo ""
     echo "Runs resample_mpnn.nf — regenerates ProteinMPNN sequences for a"
     echo "single already-generated RFDiffusion design and carries them"
@@ -45,7 +45,15 @@ if [ ! -f "${PARAMS_FILE}" ]; then
 fi
 
 # ── Paths ─────────────────────────────────────────────────────────────────
-PIPELINE_DIR="${RECEPTOR_PIPELINE_DIR:-$(cd "." && pwd)}"
+# Resolved from BASH_SOURCE, not from the working directory.  This used to be
+# `$(cd "." && pwd)`, which only gave the right answer when sbatch happened to
+# be called from the repository root, and it did not source site.conf at all,
+# so RECEPTOR_PIPELINE_DIR set there never reached it.
+_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_REPO_ROOT="$(cd "${_SELF_DIR}/.." && pwd)"
+# shellcheck source=scripts/site_conf.sh
+source "${_SELF_DIR}/site_conf.sh"
+PIPELINE_DIR="${RECEPTOR_PIPELINE_DIR:-${_REPO_ROOT}}"
 NEXTFLOW_IMG="${PIPELINE_DIR}/containers/NextFlow.img"
 RFDIFF_CONTAINER="${PIPELINE_DIR}/containers/HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.img"
 AF2_DATA_DIR="/nbi/Reference-Data/AlphaFold/db-v2.3.2"

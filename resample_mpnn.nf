@@ -97,7 +97,9 @@ params.negsteer_num_seeds            = 3
 params.negsteer_n_cycles             = 1
 params.negsteer_diffusion_samples    = 5
 params.negsteer_recycling_steps      = 3
-params.negsteer_rmsd_threshold       = 6.0
+// Equal to negsteer_postprocess_rmsd_threshold below, deliberately.
+// See the note at main.nf:165.
+params.negsteer_rmsd_threshold       = 5.0
 params.negsteer_contact_cutoff       = 4.5
 params.negsteer_no_kernels           = false
 

@@ -162,8 +162,14 @@ params.negsteer_n_cycles             = 1          // Number of steering cycles. 
 // ── Boltz prediction hyperparameters ───────────────────────────────────
 params.negsteer_diffusion_samples    = 5          // Diffusion samples per seed (Boltz-side parallel).
 params.negsteer_recycling_steps      = 3          // Recycling steps.
-params.negsteer_rmsd_threshold       = 6.0        // Initial-RMSD threshold under which steering
+params.negsteer_rmsd_threshold       = 5.0        // Initial-RMSD threshold under which steering
                                                   // is skipped (plan writes a one-line summary).
+                                                  // Must equal negsteer_postprocess_rmsd_threshold
+                                                  // below.  It was 6.0 against that 5.0, so a
+                                                  // sequence whose cold-start seeds all landed in
+                                                  // (5.0, 6.0] was skipped as already-correct and
+                                                  // then scored as not correctly posed, getting
+                                                  // neither steering nor credit.
 params.negsteer_contact_cutoff       = 4.5        // Heavy-atom contact cutoff (Å) for interface
                                                   // detection in plan.
 params.negsteer_no_kernels           = false      // Pass --no-kernels to boltz.  Default false:

@@ -11,10 +11,10 @@
 # Estimated runtime: 2-4 hours
 #
 # Submit:
-#   sbatch run_pipeline.slurm.sh ./params_full_test.yml
+#   sbatch scripts/run_pipeline.slurm.sh ./params_full_test.yml
 #
 # Resume after partial completion:
-#   sbatch run_pipeline.slurm.sh ./params_full_test.yml --resume
+#   sbatch scripts/run_pipeline.slurm.sh ./params_full_test.yml --resume
 # =============================================================================
 
 # ── Project ───────────────────────────────────────────────────────────
@@ -91,7 +91,8 @@ negsteer_n_cycles: 1
 # Boltz prediction hyperparameters
 negsteer_diffusion_samples: 5
 negsteer_recycling_steps: 3
-negsteer_rmsd_threshold: 6.0
+# Equal to negsteer_postprocess_rmsd_threshold below.  See main.nf:165.
+negsteer_rmsd_threshold: 5.0
 negsteer_contact_cutoff: 4.5
 negsteer_no_kernels: true
 

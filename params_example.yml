@@ -2,7 +2,7 @@
 # Example parameters — Receptor Resurfacing Pipeline v0.4.0
 # =============================================================================
 # Usage:
-#   sbatch <checkout>/run_pipeline.slurm.sh ./params.yml
+#   sbatch <checkout>/scripts/run_pipeline.slurm.sh ./params.yml
 #
 # There are four input modes. Uncomment ONE of the sections below.
 # =============================================================================
@@ -224,8 +224,11 @@ negsteer_n_cycles: 1                        # Currently single-cycle only. Multi
 # Boltz prediction hyperparameters
 negsteer_diffusion_samples: 5               # Diffusion samples per seed
 negsteer_recycling_steps: 3                 # Boltz recycling steps
-negsteer_rmsd_threshold: 6.0                # If initial cold-start RMSD <= this (in A), plan
-                                            # skips steering and writes a one-line summary
+negsteer_rmsd_threshold: 5.0                # If initial cold-start RMSD <= this (in A), plan
+                                            # skips steering and writes a one-line summary.
+                                            # Keep equal to negsteer_postprocess_rmsd_threshold:
+                                            # a gap between them is a band where a sequence is
+                                            # skipped as correct and then scored as incorrect
 negsteer_contact_cutoff: 4.5                # Heavy-atom contact cutoff (A) used by plan for
                                             # interface detection
 
