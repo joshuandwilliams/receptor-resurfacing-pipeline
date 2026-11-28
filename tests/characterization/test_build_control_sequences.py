@@ -409,32 +409,55 @@ def test_an_all_glycine_design_region_warns_that_the_control_has_no_signal(
     are unaffected, but it has to say so."""
     pdb, region, eff = _stage(tmp_path, receptor="MKTGGGGKQR")
     assert _run(pdb, region, eff, tmp_path / "out") == 0
-    assert "carries no signal" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "carries no signal" in err
+    assert "found: G" in err
     assert _fasta(_controls(tmp_path / "out")[1])[1] == "MKTGGGGKQR"
 
 
 @pytest.mark.logic
 def test_an_all_alanine_design_region_also_warns(tmp_path, capsys):
-    """Today's behaviour, pinned. The condition is `polyA == source`, which an
-    all-alanine region meets just as an all-glycine one does."""
+    """Changed behaviour. The condition is `polyA == source`, which an
+    all-alanine region meets just as an all-glycine one does. The message used
+    to blame glycine in both cases, and it now names the residue found, which
+    here is A."""
     pdb, region, eff = _stage(tmp_path, receptor="MKTAAAAKQR")
     assert _run(pdb, region, eff, tmp_path / "out") == 0
-    assert "carries no signal" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "carries no signal" in err
+    assert "found: A" in err
 
 
-@pytest.mark.xfail(strict=False, reason=(
-    "The no-signal warning always says 'every design-region position is "
-    "already glycine', but it fires whenever polyA leaves the sequence "
-    "unchanged, which an all-alanine region does too. Not fixed here: "
-    "bin/ is not modified by the characterization tier, and the message is "
-    "advisory — the exit code and the written FASTAs are correct either way."))
 @pytest.mark.logic
 def test_the_no_signal_warning_names_the_residue_it_actually_found(
         tmp_path, capsys):
+    """An all-alanine design region is not an all-glycine one, so the warning
+    must not say glycine."""
     pdb, region, eff = _stage(tmp_path, receptor="MKTAAAAKQR")
     _run(pdb, region, eff, tmp_path / "out")
     err = capsys.readouterr().err
     assert "glycine" not in err
+
+
+@pytest.mark.logic
+def test_a_mixed_alanine_and_glycine_region_names_both(tmp_path, capsys):
+    """Positions 4..7 of MKTGAAGKQR hold G, A, A and G, so polyA changes
+    nothing and both residues are named, in sorted order."""
+    pdb, region, eff = _stage(tmp_path, receptor="MKTGAAGKQR")
+    assert _run(pdb, region, eff, tmp_path / "out") == 0
+    assert "found: A, G" in capsys.readouterr().err
+
+
+@pytest.mark.logic
+def test_a_design_region_entirely_off_the_end_says_so_instead(tmp_path, capsys):
+    """Positions 40..41 of a ten-residue receptor are substituted nowhere, so
+    polyA is a no-op with no residue to name. Blaming a residue found at those
+    positions would be a claim about a chain that stops at 10."""
+    pdb, region, eff = _stage(tmp_path, design="40,41")
+    assert _run(pdb, region, eff, tmp_path / "out") == 0
+    err = capsys.readouterr().err
+    assert "no design-region position falls inside the receptor chain" in err
+    assert "found:" not in err
 
 
 # ── The invariants the stage refuses to break ────────────────────────
