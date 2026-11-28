@@ -55,6 +55,16 @@ process RFDIFFUSION {
 
     output:
     path "design_*.pdb",  emit: design_pdbs
+    // RFdiffusion writes <prefix>.trb beside each design, holding the exact
+    // input-to-output residue correspondence (con_ref_pdb_idx /
+    // con_hal_pdb_idx) and the realised contig (sampled_mask).  Without it
+    // RFDIFFUSION_FILTER has to divide the total de novo length across the
+    // gaps and guess, which is wrong whenever two or more segments carry a
+    // length range.  docs/known_defects.md defect 7 measures the cost.
+    //
+    // optional: true because a run with no contig_map writes no mappings, and
+    // the filter falls back to the guess rather than failing.
+    path "design_*.trb",  emit: design_trbs,  optional: true
     path "traj/",         emit: trajectories, optional: true
 
     script:
@@ -137,6 +147,10 @@ process RFDIFFUSION_FILTER {
 
     input:
     path design_pdbs
+    // Staged into the same task directory as design_pdbs, which is where
+    // --trb-dir defaults to looking.  An empty channel stages nothing and the
+    // filter falls back to the contig guess per design.
+    path design_trbs
     path input_pdb
     val  contigs
     val  hotspot
@@ -165,7 +179,8 @@ process RFDIFFUSION_FILTER {
             --receptor-chain ${receptor_chain} \\
             --effector-chain ${effector_chain} \\
             --rfdiff-contact-cutoff ${rfdiff_contact_cutoff} \\
-            --min-hotspot-frac ${min_hotspot_frac}
+            --min-hotspot-frac ${min_hotspot_frac} \\
+            --trb-dir .
 
     # ─── Copy passing designs to a subdirectory for the output channel ────
     mkdir -p passing

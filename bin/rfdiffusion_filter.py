@@ -37,6 +37,7 @@ import json
 import math
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 
@@ -45,6 +46,7 @@ _BIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _BIN_DIR not in sys.path:
     sys.path.insert(0, _BIN_DIR)
 import structure_metrics  # noqa: E402
+import trb_mapping  # noqa: E402
 from contig_utils import (  # noqa: E402
     get_expected_chain_lengths,
     parse_design_region,
@@ -52,10 +54,63 @@ from contig_utils import (  # noqa: E402
 )
 
 
+def resolve_receptor_resnum_map(rec_atoms, contigs, rec_chain, *,
+                                trb_path=None, require_trb=False):
+    """The residue map, from RFdiffusion's own record where that exists.
+
+    Returns `(mapping, segment_info, mapping_source)`, where mapping_source is
+    `"trb"` or `"contig_guess"`.  Every metric keyed off the map carries that
+    label into rfdiffusion_metrics.json, so a later reader can tell an exact
+    mapping from a guessed one without re-deriving either.
+
+    The guess is kept as a fallback rather than removed, because designs made
+    before the pipeline published .trb files have none and still need to be
+    analysable.  `require_trb` turns the fallback off for a run that should not
+    silently accept it.
+    """
+    if trb_path is not None and Path(trb_path).is_file():
+        try:
+            trb = trb_mapping.load_trb(Path(trb_path))
+            mapping, info = trb_mapping.build_receptor_resnum_map_from_trb(
+                rec_atoms, trb, source=str(trb_path))
+            return mapping, info, "trb"
+        except trb_mapping.TrbError as exc:
+            if require_trb:
+                raise
+            print(f"  WARNING: {exc}", file=sys.stderr)
+            print("  Falling back to the contig guess.  Per-segment de novo "
+                  "lengths are exact only when at most one segment carries a "
+                  "length range.", file=sys.stderr)
+    elif require_trb:
+        raise trb_mapping.TrbError(
+            f"{trb_path}: no .trb, and --require-trb was given.  RFdiffusion "
+            f"writes one beside each design; publish them from the RFDIFFUSION "
+            f"process so this stage receives them."
+        )
+
+    mapping, info = build_receptor_resnum_map(rec_atoms, contigs, rec_chain)
+    return mapping, info, "contig_guess"
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-pdb", required=True, help="Input PDB for RFDiffusion")
     parser.add_argument("--design-dir", default=".", help="Directory with design_*.pdb")
+    parser.add_argument(
+        "--trb-dir", default=None,
+        help="Directory holding RFdiffusion's design_*.trb files.  Defaults to "
+             "--design-dir, since RFdiffusion writes each .trb beside its PDB.  "
+             "When a design's .trb is present its exact input-to-output residue "
+             "mapping is used; when it is absent the mapping is guessed from "
+             "segment arithmetic, which is wrong for a contig with two or more "
+             "variable-length de novo segments (docs/known_defects.md, "
+             "defect 7).  Which route was taken is recorded per design as "
+             "mapping_source.")
+    parser.add_argument(
+        "--require-trb", action="store_true",
+        help="Fail instead of falling back to the guess when a .trb is missing "
+             "or unusable.  Off by default so a run whose designs predate "
+             ".trb publication still works.")
     parser.add_argument("--contigs", required=True, help="Contig string")
     parser.add_argument("--hotspot", default="", help="Hotspot residues (e.g. 'B24,B25')")
     parser.add_argument("--receptor-chain", default="A")
@@ -708,7 +763,8 @@ def main():
             pass
         with open("filter_summary.json", "w") as f:
             json.dump({"n_total": 0, "n_passing": 0, "n_filtered": 0,
-                        "min_hotspot_frac": args.min_hotspot_frac}, f, indent=2)
+                        "min_hotspot_frac": args.min_hotspot_frac,
+                        "mapping_sources": {}}, f, indent=2)
         sys.exit(0)
 
     # ── Resolve contigs ──────────────────────────────────────────────────
@@ -789,7 +845,12 @@ def main():
 
         print(f"  {name}: {len(all_atoms)} total Cα, rec={len(rec_atoms)}, eff={len(eff_atoms)}")
 
-        resnum_map, segment_info = build_receptor_resnum_map(rec_atoms, resolved_contigs, args.receptor_chain)
+        resnum_map, segment_info, mapping_source = resolve_receptor_resnum_map(
+            rec_atoms, resolved_contigs, args.receptor_chain,
+            trb_path=Path(args.trb_dir or args.design_dir) /
+            (Path(name).stem + ".trb"),
+            require_trb=args.require_trb,
+        )
         contacts = find_contacts(rec_atoms, eff_atoms, args.rfdiff_contact_cutoff)
         n_contacts = len(contacts)
 
@@ -864,6 +925,10 @@ def main():
 
         metrics.append({
             "design": name,
+            # "trb" (RFdiffusion's own mapping) or "contig_guess" (segment
+            # arithmetic, exact only for at most one variable-length segment).
+            # Every structural number in this entry is keyed off that mapping.
+            "mapping_source": mapping_source,
             "n_receptor_residues": len(rec_atoms),
             "n_contact_pairs": n_contacts,
             "n_unique_receptor_residues": len(rec_contact_resnums),
@@ -931,6 +996,13 @@ def main():
             "n_filtered": len(filtered),
             "min_hotspot_frac": args.min_hotspot_frac,
             "filtered_designs": filtered,
+            # How many designs got RFdiffusion's exact mapping and how many
+            # fell back to the contig guess.  A cohort split between the two
+            # is not comparable design to design on any structural metric.
+            "mapping_sources": {
+                src: sum(1 for m in metrics if m["mapping_source"] == src)
+                for src in sorted({m["mapping_source"] for m in metrics})
+            },
         }, f, indent=2)
 
     print(f"\nFilter summary: {len(passing)}/{len(design_files)} designs pass "

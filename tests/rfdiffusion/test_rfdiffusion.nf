@@ -81,6 +81,7 @@ workflow {
 
     RFDIFFUSION_FILTER(
         RFDIFFUSION.out.design_pdbs,
+        RFDIFFUSION.out.design_trbs.ifEmpty([]),
         pdb_ch,
         contigs_ch,
         hotspot_ch,
