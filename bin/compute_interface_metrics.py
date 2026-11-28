@@ -56,6 +56,10 @@ Notes
   recommends 10-15 Å.  The 10 Å value was already in the source data.
 - A row whose DockQ call fails gets blank irmsd/fnat/dockq and a reason
   in `dockq_failures`.  Failures are flagged, never silently dropped.
+  That holds for a single metric too.  A call that returns without an
+  error but with nan for one metric leaves that column blank and names
+  it as `dockq_metric_is_nan:<column>`, so a blank number never appears
+  without a stated reason.
 - DockQ's Python API finds the best chain mapping between model and
   native automatically.  For the pipeline's (A, B) two-chain
   complexes, this is trivial.
@@ -391,9 +395,18 @@ def process_row(
     if dq_err:
         failures.append(dq_err)
     else:
-        out["irmsd"] = f"{irmsd:.3f}" if not math.isnan(irmsd) else ""
-        out["fnat"] = f"{fnat:.4f}" if not math.isnan(fnat) else ""
-        out["dockq"] = f"{dockq:.4f}" if not math.isnan(dockq) else ""
+        # A metric DockQ did not return reaches here as nan.  Its column
+        # stays blank, because a token in a numeric column would break
+        # the readers of this CSV.  The reason is named in
+        # dockq_failures instead, so a blank metric always carries one
+        # and the row cannot read as a fully populated success.
+        for col, value, digits in (("irmsd", irmsd, 3),
+                                   ("fnat", fnat, 4),
+                                   ("dockq", dockq, 4)):
+            if math.isnan(value):
+                failures.append(f"dockq_metric_is_nan:{col}")
+            else:
+                out[col] = f"{value:.{digits}f}"
 
     out["dockq_failures"] = ",".join(failures) if failures else ""
     return out
