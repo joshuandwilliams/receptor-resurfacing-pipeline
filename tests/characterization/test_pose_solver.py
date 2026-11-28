@@ -40,6 +40,7 @@ if str(_REPO_ROOT / "bin") not in sys.path:
 
 import pose_solver as ps  # noqa: E402
 
+from tests.characterization.fixtures_plots import figures_kept  # noqa: E402
 from tests.characterization.fixtures_runtree import (  # noqa: E402
     complex_pdb,
     lattice_pdb,
@@ -505,6 +506,66 @@ def test_read_sidechain_heavy_is_empty_for_a_ca_only_structure(tmp_path):
     assert len(ps.read_heavy(pdb, "A")) == 8
 
 
+# A hand-written four-atom chain A. Residue 7 is well formed and carries a
+# CA and a CB. Residues 8 and 9 carry a garbled x coordinate, which is what a
+# truncated or text-mangled PDB looks like, so the readers' ValueError guards
+# decide whether those residues enter the dictionaries at all.
+_GOOD_CA = "ATOM      1  CA  ALA A   7       1.000   2.000   3.000  1.00  0.00           C"
+_GOOD_CB = "ATOM      2  CB  ALA A   7       4.000   5.000   6.000  1.00  0.00           C"
+_BAD_CA = "ATOM      3  CA  ALA A   8       ?.???   0.000   0.000  1.00  0.00           C"
+_BAD_CB = "ATOM      4  CB  ALA A   9       ?.???   0.000   0.000  1.00  0.00           C"
+
+
+def _garbled_pdb(path: Path) -> Path:
+    path.write_text("\n".join([_GOOD_CA, _GOOD_CB, _BAD_CA, _BAD_CB, "END"]) + "\n")
+    return path
+
+
+@pytest.mark.logic
+def test_read_ca_skips_other_atoms_and_unparsable_coordinates(tmp_path):
+    """read_ca keeps one entry: the only CA whose coordinates parse.
+
+    The CB is the wrong atom name and the second CA has a garbled x column, so
+    neither may reach the dictionary. A residue silently carrying the previous
+    residue's coordinates would move the whole solved pose.
+    """
+    pdb = _garbled_pdb(tmp_path / "garbled.pdb")
+    assert ps.read_ca(pdb, "A") == {7: pytest.approx(np.array([1.0, 2.0, 3.0]))}
+
+
+@pytest.mark.logic
+def test_read_heavy_leaves_an_empty_entry_for_an_unparsable_atom(tmp_path):
+    """Today's behaviour for a garbled coordinate, pinned deliberately.
+
+    The residue key is created before the floats are parsed, so a residue whose
+    only atom fails to parse still appears, holding a zero-length array of the
+    wrong rank: shape (0,) rather than (0, 3). The companion xfail below states
+    the intent. Nothing in the pipeline reads a malformed PDB today, so this is
+    recorded rather than fixed.
+    """
+    pdb = _garbled_pdb(tmp_path / "garbled.pdb")
+    heavy = ps.read_heavy(pdb, "A")
+    assert sorted(heavy) == [7, 8, 9]
+    assert heavy[7].shape == (2, 3)
+    assert heavy[8].shape == (0,)
+    side = ps.read_sidechain_heavy(pdb, "A")
+    assert sorted(side) == [7, 9]
+    assert side[9].shape == (0,)
+
+
+@pytest.mark.logic
+@pytest.mark.xfail(strict=False, reason=(
+    "A residue whose every atom has an unparsable coordinate should be absent "
+    "from the heavy-atom dictionaries rather than present with a zero-length "
+    "array. analyse_contacts indexes each value as bc[:, None, :], which an "
+    "array of shape (0,) cannot support. Not fixed here because this is a "
+    "characterization-only branch and no pipeline stage feeds a garbled PDB."))
+def test_read_heavy_should_drop_a_residue_with_no_parsable_atom(tmp_path):
+    pdb = _garbled_pdb(tmp_path / "garbled.pdb")
+    assert sorted(ps.read_heavy(pdb, "A")) == [7]
+    assert sorted(ps.read_sidechain_heavy(pdb, "A")) == [7]
+
+
 # ── Posed-PDB writing ────────────────────────────────────────────────
 
 
@@ -547,6 +608,32 @@ def test_write_posed_pdb_applies_rotation(tmp_path):
     posed = ps.read_ca(out, "B")
     for rn, (x, y, z) in orig.items():
         assert posed[rn] == pytest.approx([-y, x, z])
+
+
+@pytest.mark.logic
+def test_write_posed_pdb_copies_an_unparsable_target_line_verbatim(tmp_path):
+    """A target line whose coordinates do not parse is written through unchanged
+    rather than dropped, so the posed file keeps the same atom count as the
+    input and the damage stays visible in the output.
+
+    Only the serial is rewritten, because the whole file is renumbered from 1.
+    """
+    binder = lattice_pdb(tmp_path / "b.pdb", chain="A", shape=(2, 2, 2),
+                         step=4.0)
+    target = tmp_path / "t.pdb"
+    target.write_text("\n".join([
+        "ATOM      1  CA  ALA B   1       0.000   0.000   0.000  1.00  0.00           C",
+        _BAD_CA.replace(" A   8", " B   2"),
+        "END",
+    ]) + "\n")
+    out = tmp_path / "posed.pdb"
+    ps.write_posed_pdb(out, binder, target, "A", "B", np.eye(3),
+                       np.array([0.0, 0.0, 10.0]))
+    written = [ln for ln in out.read_text().splitlines()
+               if ln.startswith("ATOM") and ln[21] == "B"]
+    assert len(written) == 2
+    assert written[0][30:54] == f"{0.0:8.3f}{0.0:8.3f}{10.0:8.3f}"
+    assert written[1][12:] == _BAD_CA.replace(" A   8", " B   2")[12:]
 
 
 # ── Clash and contact counting ───────────────────────────────────────
@@ -825,6 +912,58 @@ def test_solve_reports_a_pair_with_no_sidechain_as_skipped(tmp_path, capsys):
 
 
 @pytest.mark.logic
+def test_solve_measures_only_the_pair_that_has_sidechain_atoms(tmp_path, capsys):
+    """A mixed restraint set: one pair with sidechains on both sides and one
+    with none, which is what a real GLY contact looks like next to a real one.
+
+    The atom arrays are flat with per-pair offsets into them, so a pair that
+    contributes nothing has to get an empty slice rather than borrow its
+    neighbour's atoms. One of two pairs is reported active, both CA restraints
+    are still satisfied, and the active pair's sidechain atoms end up no closer
+    than the 2 Å cutoff the term defends.
+    """
+    binder, target = _two_lattices(tmp_path)
+    with_sc_b, with_sc_t = _rn(0, 0, 2), _rn(0, 0, 0)
+    no_sc_b, no_sc_t = _rn(2, 2, 2), _rn(2, 2, 0)
+    binder_sc = {with_sc_b: np.array([[0.0, 0.0, 9.5]])}
+    target_sc = {with_sc_t: np.array([[0.0, 0.0, -1.5]])}
+    R, t, _, pair_results, _, breakdown = ps.solve(
+        ps.read_ca(binder, "A"), ps.read_ca(target, "B"),
+        [(with_sc_b, with_sc_t, 4.0), (no_sc_b, no_sc_t, 4.0)], [],
+        n_restarts=6, min_pair_dist=3.5, max_pair_dist=6.0,
+        binder_sc=binder_sc, target_sc=target_sc, pair_sc_clash_cutoff=2.0)
+
+    out = capsys.readouterr().out
+    assert "active pairs: 1/2" in out
+    assert f"skipped {no_sc_b}-{no_sc_t}: no sidechain (likely GLY)" in out
+    assert all(p["satisfied"] for p in pair_results)
+    assert breakdown["pair_sc_clash"] == pytest.approx(0.0)
+    moved = (R @ target_sc[with_sc_t].T).T + t
+    assert float(np.linalg.norm(binder_sc[with_sc_b] - moved)) >= 2.0
+
+
+@pytest.mark.logic
+def test_solve_past_twenty_restarts_seeds_a_fully_random_pose(tmp_path):
+    """Restarts 0 and 1 offset the Kabsch pose along the surface normal, 2-19
+    offset it in a random direction, and 20 onwards discard the Kabsch rotation
+    and draw a random one as well.
+
+    21 restarts is the smallest count that reaches the last of those three
+    seeding rules. The history carries one row per restart, so the 21st row is
+    the proof that the random-rotation branch ran, and the restraint is still
+    satisfied afterwards because every restart is scored by the same objective.
+    """
+    binder, target = _two_lattices(tmp_path)
+    _, _, best_loss, pair_results, history, _ = ps.solve(
+        ps.read_ca(binder, "A"), ps.read_ca(target, "B"),
+        [(_rn(0, 0, 2), _rn(0, 0, 0), 4.0)], [], n_restarts=21,
+        min_pair_dist=3.5, max_pair_dist=4.0)
+    assert [row[0] for row in history] == list(range(21))
+    assert best_loss == pytest.approx(0.0, abs=1e-3)
+    assert pair_results[0]["satisfied"]
+
+
+@pytest.mark.logic
 def test_solve_with_global_interp_still_satisfies_the_restraint(tmp_path):
     binder, target = _two_lattices(tmp_path)
     _, _, _, pair_results, _, _ = ps.solve(
@@ -851,6 +990,33 @@ def test_make_heatmap_writes_a_png(tmp_path):
     ps.make_heatmap(contacts, [(1, 1, 4.0)], [2, 3], {1, 2}, {1},
                     "A", "B", 2.5, 8.0, pair_results, out)
     assert out.exists() and out.stat().st_size > 0
+
+
+@pytest.mark.logic
+def test_make_heatmap_always_labels_the_last_residue_on_the_axis(tmp_path):
+    """Above 20 residues the ticks thin out, and the last residue is labelled
+    anyway so the axis does not appear to stop short of the chain.
+
+    42 contacting binder residues give a step of 2, so the evenly spaced ticks
+    land on residues 1, 3, ... 41 and stop one residue short. Residue 42 is
+    then appended, which is why the last two labels are one apart rather than
+    two.
+    """
+    pdb = complex_pdb(tmp_path / "c.pdb", n_receptor=42, n_effector=42,
+                      spacing=3.8, separation=2.0)
+    contacts = ps.analyse_contacts(ps.read_heavy(pdb, "A"),
+                                   ps.read_heavy(pdb, "B"),
+                                   np.eye(3), np.zeros(3), contact_cutoff=8.0)
+    assert len({b for b, _ in contacts}) == 42
+    with figures_kept() as figs:
+        ps.make_heatmap(contacts, [(1, 1, 4.0)], [2, 3], {1}, {1},
+                        "A", "B", 2.5, 8.0, [], tmp_path / "heat.png")
+        ax_heat = next(ax for ax in figs()[-1].axes
+                       if ax.get_xlabel().startswith("Binder residue"))
+        labels = [t.get_text() for t in ax_heat.get_xticklabels()]
+    assert labels[0] == "1"
+    assert labels[-2:] == ["41", "42"]
+    assert len(labels) == 22
 
 
 @pytest.mark.logic

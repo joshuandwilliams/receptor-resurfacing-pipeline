@@ -110,6 +110,17 @@ def test_split_design_into_regions_absorbs_a_length_shortfall():
     assert regions == [{1000, 1001}, {1002, 1003, 1004, 1005}]
 
 
+def test_split_design_into_regions_with_only_zero_lengths_keeps_every_residue():
+    """A per_region_lengths of all zeros leaves no region to attach the leftover
+    to, so the whole design region becomes one region rather than vanishing.
+
+    A zero-length entry is what a contig of `0-0` for a region would record. The
+    residues still exist in the PDB, and dropping them would shrink the coverage
+    denominator in plot_specificity_coverage without any warning.
+    """
+    assert rp._split_design_into_regions({1000, 1001}, set(), [0]) == [{1000, 1001}]
+
+
 def test_split_design_into_regions_legacy_route_collapses_synthetic_resnums():
     """The documented failure of the sort-based fallback. De novo resnums all
     sort after every fixed resnum, so the two regions read as one contiguous run
@@ -311,6 +322,53 @@ def test_build_effector_freq_is_none_without_effector_contacts():
     assert rp._build_effector_freq([rfdiff_design(0)], 1) is None
 
 
+def test_draw_effector_freq_bar_draws_nothing_when_there_is_no_effector_data():
+    """`None` is what _build_effector_freq returns with no effector contacts.
+
+    The bar drawer has to accept it, because plot_contact_map still builds the
+    axis in some layouts. The guard decides between an empty strip and no strip.
+    """
+    fig, ax = plt.subplots()
+    try:
+        assert rp._draw_effector_freq_bar(ax, None) is None
+        assert len(ax.patches) == 0
+    finally:
+        plt.close(fig)
+
+
+def test_draw_effector_freq_bar_raises_on_an_empty_effector_range():
+    """Today's behaviour for a zero-width effector range, pinned deliberately.
+
+    With n_eff == 0 the tick list comes out empty, the endpoint tick is appended
+    as index -1, and labelling it indexes `range[-1]` on an empty list. No input
+    to plot_contact_map can reach this, because _build_effector_freq returns
+    None rather than a zero-length range, so the branch is only reachable by
+    calling the drawer directly. The companion xfail below states the intent.
+    """
+    fig, ax = plt.subplots()
+    try:
+        with pytest.raises(IndexError):
+            rp._draw_effector_freq_bar(
+                ax, {"range": [], "freq": np.zeros(0), "n_eff": 0})
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.xfail(strict=False, reason=(
+    "A zero-length effector range should leave the axis empty rather than "
+    "raise IndexError while labelling a tick at index -1. Not fixed here "
+    "because _build_effector_freq never produces that shape, so the fix would "
+    "be an unverifiable change to bin/ under a characterization-only brief."))
+def test_draw_effector_freq_bar_should_tolerate_an_empty_effector_range():
+    fig, ax = plt.subplots()
+    try:
+        rp._draw_effector_freq_bar(ax, {"range": [], "freq": np.zeros(0),
+                                        "n_eff": 0})
+        assert len(ax.patches) == 0
+    finally:
+        plt.close(fig)
+
+
 def test_set_contact_xticks_uses_the_longest_design_as_the_reference():
     """Designs have different lengths with a variable-length contig, so the axis
     has to come from the longest one or the shorter designs' hatched tails would
@@ -325,6 +383,50 @@ def test_set_contact_xticks_uses_the_longest_design_as_the_reference():
         rp._set_contact_xticks(ax, data, max(data["design_n_res"]), set(), set())
         assert _ticklabels(ax)[-1] == "19"
         assert ax.get_xlabel() == "Receptor position"
+    finally:
+        plt.close(fig)
+
+
+def test_set_contact_xticks_replaces_the_penultimate_tick_near_the_endpoint():
+    """Above 25 positions the ticks thin out, and the endpoint tick is then
+    added without doubling up next to its neighbour.
+
+    50 positions give a step of 2, so the evenly spaced ticks stop at index 48
+    and the endpoint is index 49. One apart is closer than the step, so the
+    endpoint replaces index 48 instead of being appended beside it. The labels
+    are 1-based, so the last two read 47 and 50 and the tick count is unchanged.
+    """
+    d = rfdiff_design(0, fixed_runs=(46,), region_lengths=(4,))
+    data = rp._build_contact_map_data([d], set(), set())
+    assert data["design_n_res"] == [50]
+    fig, ax = plt.subplots()
+    try:
+        rp._set_contact_xticks(ax, data, 50, set(), set())
+        labels = _ticklabels(ax)
+        assert len(labels) == 25
+        assert labels[-2:] == ["47", "50"]
+    finally:
+        plt.close(fig)
+
+
+def test_set_contact_xticks_on_a_design_with_no_receptor_positions():
+    """The degenerate reference: a design with neither a position order nor any
+    residue to fall back on.
+
+    The sorted-resnum fallback then yields an empty axis, and the module still
+    places its single endpoint tick, at index -1 with the 1-based label "0".
+    Pinned so that a metrics file with an empty design does not start raising
+    in the middle of a figure the pipeline publishes unconditionally.
+    """
+    d = rfdiff_design(0, fixed_runs=(), region_lengths=())
+    d.pop("receptor_position_order")
+    data = rp._build_contact_map_data([d], set(), set())
+    assert data["design_n_res"] == [0]
+    fig, ax = plt.subplots()
+    try:
+        rp._set_contact_xticks(ax, data, 0, set(), set())
+        assert _ticklabels(ax) == ["0"]
+        assert list(ax.get_xticks()) == [-1]
     finally:
         plt.close(fig)
 
@@ -397,6 +499,30 @@ def test_contact_map_with_no_designs_still_writes_a_file(tmp_path, monkeypatch):
     assert_png_not_blank(tmp_path / "rfdiff_contact_map.png")
 
 
+def test_contact_map_shades_no_design_region_when_a_design_has_none(
+        tmp_path, monkeypatch):
+    """A design whose metrics name no design residues gets no yellow background
+    and no boundary line, only its contact cells.
+
+    Both designs here are all-fixed receptor with contacts on fixed residue 3,
+    so the only patches on the heatmap are the two red out-of-region contact
+    cells. A design-region background drawn anyway would be a region invented
+    from an empty residue set.
+    """
+    monkeypatch.chdir(tmp_path)
+    designs = [rfdiff_design(i, fixed_runs=(10,), region_lengths=(),
+                             contact_resnums=(3,))
+               for i in range(2)]
+    with figures_kept() as figs:
+        rp.plot_contact_map(designs, set(), set())
+        ax_heat = figs()[-1].axes[0]
+        facecolors = [p.get_facecolor() for p in ax_heat.patches]
+        n_lines = len(ax_heat.lines)
+    assert facecolors == [to_rgba(rp.COLOUR_FAIL)] * 2
+    assert n_lines == 0
+    assert_png_not_blank(tmp_path / "rfdiff_contact_map.png")
+
+
 # ── Plot 2: clustering heatmaps ──────────────────────────────────────
 
 def test_design_clustering_draws_one_panel_per_region(tmp_path, monkeypatch):
@@ -459,6 +585,7 @@ def test_design_clustering_annotates_cells_only_up_to_fifteen_designs(
             assert bool(len(heat.texts)) is expect_text
 
 
+
 def test_design_clustering_with_one_design_still_writes_a_file(
         tmp_path, monkeypatch):
     """A single design has nothing to cluster against. The placeholder names the
@@ -473,6 +600,85 @@ def test_design_clustering_with_no_designs_still_writes_a_file(
     monkeypatch.chdir(tmp_path)
     rp.plot_design_clustering([], set())
     assert_png_not_blank(tmp_path / "rfdiff_design_clustering.png")
+
+
+# ── Plot 2: the shared panel drawer's options ────────────────────────
+#
+# plot_design_clustering calls _draw_clustering_heatmap_content with
+# ax_dendro=None, label_side="left" and draw_colorbar=False, then adds the
+# dendrogram and the colourbar into axes it positions itself. The drawer's
+# other three options are its documented contract and the iteration harness in
+# tests/rfdiffusion/ uses them, so they are driven here directly rather than
+# through the published figure.
+
+def _one_region_clustering(n: int):
+    """Clustering data for `n` designs whose single region is translated 2 Å
+    further along x each time, so the RMSD matrix is the offset difference."""
+    designs = [rfdiff_design(i, region_lengths=(4,), coord_offset=i * 2.0)
+               for i in range(n)]
+    return rp._per_region_clustering_data(designs, 0)
+
+
+def test_panel_drawer_fills_a_supplied_dendrogram_axis():
+    """Given an axis, the drawer draws the dendrogram into it and hides its
+    frame. Three leaves merge twice, so the linkage is two drawn links."""
+    rd = _one_region_clustering(3)
+    fig = plt.figure()
+    try:
+        ax_heat = fig.add_axes([0.3, 0.3, 0.4, 0.4])
+        ax_dendro = fig.add_axes([0.05, 0.3, 0.2, 0.4])
+        rp._draw_clustering_heatmap_content(ax_heat, ax_dendro, rd, 1, 0, set())
+        assert len(ax_dendro.collections) == 1
+        assert len(ax_dendro.collections[0].get_paths()) == 2
+        assert ax_dendro.axison is False
+    finally:
+        plt.close(fig)
+
+
+def test_panel_drawer_moves_the_row_labels_to_the_right_on_request():
+    rd = _one_region_clustering(3)
+    fig = plt.figure()
+    try:
+        ax_heat = fig.add_axes([0.3, 0.3, 0.4, 0.4])
+        rp._draw_clustering_heatmap_content(ax_heat, None, rd, 1, 0, set(),
+                                            label_side="right",
+                                            draw_colorbar=False)
+        assert ax_heat.yaxis.get_ticks_position() == "right"
+        assert len(_ticklabels(ax_heat, "y")) == 3
+    finally:
+        plt.close(fig)
+
+
+def test_panel_drawer_omits_the_row_labels_entirely_on_request():
+    """draw_labels=False is for a panel that shares its row axis with a
+    neighbour, so it must leave no y ticks at all rather than blank text."""
+    rd = _one_region_clustering(3)
+    fig = plt.figure()
+    try:
+        ax_heat = fig.add_axes([0.3, 0.3, 0.4, 0.4])
+        rp._draw_clustering_heatmap_content(ax_heat, None, rd, 2, 1, set(),
+                                            draw_labels=False,
+                                            draw_colorbar=False)
+        assert list(ax_heat.get_yticks()) == []
+        assert ax_heat.get_title(loc="left") == "Design region 2"
+    finally:
+        plt.close(fig)
+
+
+def test_panel_drawer_adds_its_own_colourbar_on_request():
+    """draw_colorbar=True makes the drawer own the colourbar, which is the path
+    the published figure does not take: it adds a third axis carrying the RMSD
+    scale label."""
+    rd = _one_region_clustering(3)
+    fig = plt.figure()
+    try:
+        ax_heat = fig.add_axes([0.3, 0.3, 0.4, 0.4])
+        rp._draw_clustering_heatmap_content(ax_heat, None, rd, 1, 0, set(),
+                                            draw_colorbar=True)
+        assert len(fig.axes) == 2
+        assert fig.axes[-1].get_ylabel() == "Design-region Cα RMSD (Å)"
+    finally:
+        plt.close(fig)
 
 
 # ── Plot 3: specificity and coverage ─────────────────────────────────
@@ -562,6 +768,33 @@ def test_specificity_coverage_of_an_uncontacted_region_is_zero(
         heights = [c.patches[0].get_height()
                    for c in figs()[-1].axes[1].containers]
     assert heights == [0.0, 0.0]
+
+
+def test_specificity_coverage_pads_a_design_with_fewer_regions(
+        tmp_path, monkeypatch):
+    """Designs need not share a region count, and the grouped bars are sized by
+    the widest design, so the narrower one needs a zero-height placeholder.
+
+    Design 0 has two regions of 4 and 2 residues, with one contact in each, so
+    its coverages are 1/4 and 1/2. Design 1 has a single region of 4 with one
+    contact, so 1/4, and nothing at all for region 2. The region-2 group must
+    therefore read 0.5 then 0.0, and the "n/N" annotation is written only where
+    a region exists, so there are three labels rather than four.
+    """
+    monkeypatch.chdir(tmp_path)
+    two = rfdiff_design(0, **TWO_REGION,
+                        contact_resnums=(DE_NOVO_BASE, DE_NOVO_BASE + 4))
+    one = rfdiff_design(1, fixed_runs=(5, 5), region_lengths=(4,),
+                        contact_resnums=(DE_NOVO_BASE,))
+    with figures_kept() as figs:
+        rp.plot_specificity_coverage([two, one], set(), 0.0, set())
+        ax_cov = figs()[-1].axes[1]
+        groups = [[b.get_height() for b in c] for c in ax_cov.containers]
+        annotations = [t.get_text() for t in ax_cov.texts]
+    assert groups == [[pytest.approx(0.25), pytest.approx(0.25)],
+                      [pytest.approx(0.5), 0.0]]
+    assert annotations == ["1/4", "1/4", "1/2"]
+    assert_png_not_blank(tmp_path / "rfdiff_specificity_coverage.png")
 
 
 def test_specificity_single_region_has_no_coverage_legend(tmp_path, monkeypatch):
