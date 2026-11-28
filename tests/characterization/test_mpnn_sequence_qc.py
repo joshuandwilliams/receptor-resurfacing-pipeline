@@ -12,6 +12,11 @@ identity window, and the deduplication that keeps one of two designs whose
 corrected receptor sequences came out identical. Which one it keeps is a
 choice, so the tests below say which and why.
 
+The dedup tie-break reads the mpnn_score column through `mpnn_score`, which is
+also the reader mpnn_select_top ranks on. An unusable value there is treated as
+worst-possible rather than fatal, and the section covering it states the four
+shapes an unusable value takes.
+
 The thresholds themselves are the contract, so the tests sit on the boundary
 rather than well inside it. Row shapes come from
 tests/proteinmpnn/example_output_files/sequences/sequence_metadata.csv and the
@@ -152,6 +157,53 @@ def test_a_stricter_fraction_rejects_what_the_default_allows():
     seq = "KKK" + "MTYIQRV"
     assert qc.unusual_aa_composition(seq, max_single_aa_frac=0.30)[0] is False
     assert qc.unusual_aa_composition(seq, max_single_aa_frac=0.10)[0] is True
+
+
+# ── mpnn_score ───────────────────────────────────────────────────────
+#
+# The shared reader for the mpnn_score column, added with the defect 5 fix.
+# `float(row.get("mpnn_score", "999"))` was the old idiom here and in
+# mpnn_select_top, and `dict.get` returns its default only when the KEY is
+# absent. The producer writes the column either way, so a present-but-empty
+# cell reached `float("")` and raised out of main(). Every unusable value now
+# reads as worst-possible, which is what the 999 default was always for.
+
+@pytest.mark.logic
+def test_a_usable_score_is_returned_as_a_float():
+    """The string the CSV holds, not the sentinel. A helper that reached for
+    the default too eagerly would flatten the whole cohort to 999 and make
+    the dedup tie-break arbitrary."""
+    assert qc.mpnn_score({"mpnn_score": "1.25"}) == 1.25
+
+
+@pytest.mark.logic
+def test_an_absent_mpnn_score_column_reads_as_worst_possible():
+    """The case the old `dict.get` default already handled, kept working."""
+    assert qc.mpnn_score({"design": "0"}) == 999.0
+    assert qc.WORST_MPNN_SCORE == 999.0
+
+
+@pytest.mark.logic
+@pytest.mark.parametrize("raw,why", [
+    (None, "a reader that handed back None rather than a string"),
+    ("", "the empty cell mpnn_design_region_score.py writes when it cannot score"),
+    ("   ", "whitespace, which float() refuses just as it refuses the empty string"),
+    ("n/a", "a word where a number was expected"),
+])
+def test_an_unusable_value_reads_as_worst_possible(raw, why):
+    """Four shapes of unusable value, one answer. 999 is worse than any real
+    ProteinMPNN score, so an unscored sequence sorts last instead of taking
+    the stage down with it."""
+    assert qc.mpnn_score({"mpnn_score": raw}) == 999.0, why
+
+
+@pytest.mark.logic
+def test_the_caller_can_name_its_own_fallback():
+    """`default` is a parameter rather than a hardcoded 999 so a caller that
+    wants an unscored row to sort FIRST can say so. 0.0 is a good score on a
+    negative log-likelihood, which is exactly why it is not the default."""
+    assert qc.mpnn_score({"mpnn_score": ""}, default=0.0) == 0.0
+    assert qc.mpnn_score({}, default=-1.5) == -1.5
 
 
 # ── main(): the filter the predicates drive ──────────────────────────
@@ -531,16 +583,11 @@ def test_no_dedup_keeps_both_copies(tmp_path, monkeypatch):
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Defect: the dedup score read is float(row.get('mpnn_score', '999')), so "
-    "the 999 default only applies when the column is absent entirely. A "
-    "present-but-empty cell reaches float('') and raises ValueError out of "
-    "main(), failing the whole SEQUENCE_QC stage over one unparsed score. "
-    "Treating an unreadable score as worst-possible would match the intent of "
-    "the 999 default. Not fixed here because it changes which of two "
-    "duplicates the stage keeps."))
 def test_an_unparseable_mpnn_score_should_not_fail_the_stage(
         tmp_path, monkeypatch):
+    """Defect 5, fixed. The xfail marker came off when the dedup read moved to
+    mpnn_score(). Two identical receptors, one scored 1.0 and one unscored, so
+    the unscored row reads as 999 and loses the duplicate contest."""
     rows = [qc_row(design="0", seq="0", mpnn_score=1.0,
                    corrected_receptor=CLEAN_RECEPTOR),
             qc_row(design="1", seq="0", mpnn_score="",
@@ -550,15 +597,45 @@ def test_an_unparseable_mpnn_score_should_not_fail_the_stage(
 
 
 @pytest.mark.logic
-def test_an_unparseable_mpnn_score_raises_today(tmp_path, monkeypatch):
-    """Pins the behaviour the xfail above describes, so the defect cannot be
-    half-fixed without one of the two tests changing."""
+def test_an_unparseable_mpnn_score_no_longer_takes_the_stage_down(
+        tmp_path, monkeypatch):
+    """What changed: this test pinned the ValueError as
+    `test_an_unparseable_mpnn_score_raises_today` until the defect 5 fix
+    replaced `float(row.get("mpnn_score", "999"))` with mpnn_score(). One
+    unparsed number used to fail the whole SEQUENCE_QC stage, so a cohort of
+    128 sequences was lost over one empty cell.
+
+    The sibling above asserts which of the two duplicates survives. This one
+    asserts the stage finishes at all: both outputs written, the dedup counted,
+    and the unscored row's own column carried through untouched rather than
+    rewritten to the sentinel.
+    """
     rows = [qc_row(design="0", seq="0", mpnn_score=1.0,
                    corrected_receptor=CLEAN_RECEPTOR),
             qc_row(design="1", seq="0", mpnn_score="",
                    corrected_receptor=CLEAN_RECEPTOR)]
-    with pytest.raises(ValueError):
-        _run_qc(tmp_path, rows, monkeypatch)
+    out = _run_qc(tmp_path, rows, monkeypatch)
+    assert _names(out) == ["design_0_seq_0.fasta"]
+    assert "Duplicates removed: 1" in _report(out)
+    assert [r["mpnn_score"] for r in _passed(out)] == ["1.0"]
+
+
+@pytest.mark.logic
+def test_an_unscored_row_wins_a_duplicate_contest_against_nothing_better(
+        tmp_path, monkeypatch):
+    """The unscored row is kept when it is the FIRST of the pair and the
+    second is unscored too. Both read 999, the tie goes to the earlier row,
+    and the stage keeps one of the two rather than neither.
+
+    This is the arrangement where treating an unusable score as worst-possible
+    could have silently dropped both, so it is asserted rather than assumed.
+    """
+    rows = [qc_row(design="0", seq="0", mpnn_score="",
+                   corrected_receptor=CLEAN_RECEPTOR),
+            qc_row(design="1", seq="0", mpnn_score="not a number",
+                   corrected_receptor=CLEAN_RECEPTOR)]
+    out = _run_qc(tmp_path, rows, monkeypatch)
+    assert [r["design"] for r in _passed(out)] == ["0"]
 
 
 # ── Degenerate input ─────────────────────────────────────────────────

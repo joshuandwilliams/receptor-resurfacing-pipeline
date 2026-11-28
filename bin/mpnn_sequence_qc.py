@@ -21,6 +21,34 @@ import csv
 import os
 import shutil
 
+# ProteinMPNN's score is a negative log-likelihood, so LOWER is better and the
+# sentinel for "no usable score" has to be a large number.  999 is the value
+# this pipeline has always used.
+WORST_MPNN_SCORE = 999.0
+
+
+def mpnn_score(row, default=WORST_MPNN_SCORE):
+    """`row`'s MPNN score as a float, or `default` when it is not usable.
+
+    `float(row.get("mpnn_score", "999"))` was the idiom in both this module and
+    mpnn_sequence_qc, and `dict.get` returns its default only when the KEY is
+    absent.  The QC stage writes the column either way, so a present-but-empty
+    cell reached `float("")` and raised ValueError out of main(), failing the
+    whole stage over one unparsed number.  That was defect 5 in
+    docs/known_defects.md.
+
+    A score that cannot be read is treated as worst-possible rather than
+    fatal, which is what the 999 default was always for.  Sorting ascending
+    then puts an unscored sequence last instead of losing the cohort.
+    """
+    raw = row.get("mpnn_score")
+    if raw is None:
+        return default
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return default
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -131,7 +159,7 @@ def main():
         dedup_indices_to_remove = set()
         for idx, row in enumerate(passed):
             rec_seq = row.get("corrected_receptor", "")
-            score = float(row.get("mpnn_score", "999"))
+            score = mpnn_score(row)
             if rec_seq in seen_seqs:
                 prev_idx, prev_score = seen_seqs[rec_seq]
                 # Keep the one with the lower (better) MPNN score

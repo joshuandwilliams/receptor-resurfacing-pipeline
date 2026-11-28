@@ -18,6 +18,7 @@ import argparse
 import csv
 import json
 import os
+import sys
 
 # ---------------------------------------------------------------------------
 # Contig parsing
@@ -378,6 +379,32 @@ def align_to_native_by_anchors(mpnn_receptor, native_receptor, segments, recepto
 # Mode: Generate fixed positions JSONL for ProteinMPNN
 # ---------------------------------------------------------------------------
 
+def require_segments(segments, contigs, receptor_chain):
+    """`segments`, or exit naming the contig and the chain.
+
+    An empty list means the contig has no block for `receptor_chain`.  That is
+    indistinguishable from a contig that genuinely fixes nothing, and the
+    difference matters: with no fixed positions, gen_fixed_positions writes a
+    JSONL freeing every receptor residue, ProteinMPNN redesigns the whole
+    receptor instead of the design region, and the stage exits 0.  A mistyped
+    chain letter then surfaces forty minutes later as metrics nobody can
+    explain rather than here.  That was defect 6 in docs/known_defects.md.
+
+    A contig that resolves to no segments for the named receptor chain is
+    always a specification error, so this aborts rather than warning.
+    """
+    if segments:
+        return segments
+    sys.exit(
+        f"ERROR: contig {contigs!r} has no segments for receptor chain "
+        f"{receptor_chain!r}.\n"
+        f"       Nothing would be held fixed, so ProteinMPNN would redesign "
+        f"the entire receptor.\n"
+        f"       Check the chain letter against the contig: a block is "
+        f"chain-prefixed, as in 'A1-32/10-20/A46-72/6-6 B'."
+    )
+
+
 def generate_fixed_positions(args):
     """Generate fixed_positions JSONL.
 
@@ -388,7 +415,9 @@ def generate_fixed_positions(args):
     which residues are in the de novo region (residues between the fixed
     anchor endpoints that don't appear in the native numbering).
     """
-    segments = parse_contig_segments(args.contigs, args.receptor_chain)
+    segments = require_segments(
+        parse_contig_segments(args.contigs, args.receptor_chain),
+        args.contigs, args.receptor_chain)
     effector_len = len(args.effector_seq)
 
     print(f"Contig segments: {segments}")
@@ -556,7 +585,9 @@ def correct_sequences(args):
     receptor_len = len(native_lrr)
     effector_len = len(native_effector)
 
-    segments = parse_contig_segments(args.contigs, args.receptor_chain)
+    segments = require_segments(
+        parse_contig_segments(args.contigs, args.receptor_chain),
+        args.contigs, args.receptor_chain)
     receptor_start_pdb = args.receptor_start_pdb
 
     # Build the contig spec string for the de novo region(s).  This is the

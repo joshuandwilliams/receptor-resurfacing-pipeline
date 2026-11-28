@@ -209,14 +209,11 @@ def test_a_stale_tsv_from_an_earlier_run_is_removed_first(tmp_path):
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Defect: only CalledProcessError is caught, so an mmseqs binary that is "
-    "not on PATH raises FileNotFoundError out of main() and fails the "
-    "MPNN_CLUSTER stage. The module's own design is to warn and fall back to "
-    "n_seqs, and a missing binary is the likelier of the two failures in a "
-    "container that was built without MMseqs2. Not fixed here because the "
-    "fix changes what the stage writes."))
 def test_an_absent_mmseqs_binary_should_fall_back_rather_than_raise(tmp_path):
+    """Defect 4, fixed. The xfail marker came off when the except clause
+    gained OSError. A binary that is not on PATH never starts a process, so
+    there is no CalledProcessError to catch and FileNotFoundError used to
+    escape main()."""
     fasta = tmp_path / "f.fasta"
     mc.write_design_fasta([qc_row(designed_residues="AVSV")], fasta)
     assert mc.run_mmseqs_cluster(fasta, 0.50, str(tmp_path / "not_installed"),
@@ -224,14 +221,57 @@ def test_an_absent_mmseqs_binary_should_fall_back_rather_than_raise(tmp_path):
 
 
 @pytest.mark.logic
-def test_an_absent_mmseqs_binary_raises_today(tmp_path):
-    """Pins the behaviour the xfail above describes, so the defect cannot be
-    half-fixed without one of the two tests changing."""
+def test_an_absent_mmseqs_binary_names_itself_on_stderr(tmp_path, capsys):
+    """What changed: this test pinned the FileNotFoundError as
+    `test_an_absent_mmseqs_binary_raises_today` until the defect 4 fix widened
+    the except clause to OSError. The raise took the MPNN_CLUSTER stage down,
+    which is the likeliest failure in a container built without MMseqs2.
+
+    The sibling above asserts the None. This one asserts the warning, because
+    None is also what a genuine clustering failure returns and the stderr line
+    is the only thing that distinguishes an absent binary from a bad input.
+    """
     fasta = tmp_path / "f.fasta"
     mc.write_design_fasta([qc_row(designed_residues="AVSV")], fasta)
-    with pytest.raises(FileNotFoundError):
-        mc.run_mmseqs_cluster(fasta, 0.50, str(tmp_path / "not_installed"),
-                              str(tmp_path / "work"))
+    mc.run_mmseqs_cluster(fasta, 0.50, str(tmp_path / "not_installed"),
+                          str(tmp_path / "work"))
+    err = capsys.readouterr().err
+    assert "mmseqs could not be run at threshold 0.5" in err
+    assert "FileNotFoundError" in err
+
+
+@pytest.mark.logic
+def test_a_binary_that_is_not_executable_falls_back_the_same_way(tmp_path,
+                                                                capsys):
+    """The other half of OSError. A file present on disk with its execute bit
+    cleared raises PermissionError, which is what a stub mmseqs unpacked from
+    an archive without its mode looks like. It has to warn and fall back
+    rather than raise, exactly as an absent file does."""
+    stub = fake_mmseqs(tmp_path / "stub", {"0.50": 1})
+    stub.chmod(0o644)
+    fasta = tmp_path / "f.fasta"
+    mc.write_design_fasta([qc_row(designed_residues="AVSV")], fasta)
+    assert mc.run_mmseqs_cluster(fasta, 0.50, str(stub),
+                                 str(tmp_path / "work")) is None
+    assert "PermissionError" in capsys.readouterr().err
+
+
+@pytest.mark.logic
+def test_main_reports_n_seqs_at_every_threshold_with_no_binary_at_all(
+        tmp_path, monkeypatch):
+    """The fallback reached through main(), which is where the raise used to
+    land. Three sequences and two thresholds, so every row reports 3 clusters
+    out of 3 sequences and the stage exits having written its only output."""
+    metadata = sequence_metadata_csv(tmp_path / "meta.csv", [
+        qc_row(design=str(i), designed_residues="AVSV") for i in range(3)])
+    out = tmp_path / "counts.csv"
+    _run_main(monkeypatch, "--metadata-csv", str(metadata),
+              "--output-csv", str(out), "--thresholds", "0.50,0.90",
+              "--mmseqs-bin", str(tmp_path / "not_installed"))
+    assert _read_counts(out) == [
+        {"threshold": "0.50", "n_clusters": "3", "n_sequences": "3"},
+        {"threshold": "0.90", "n_clusters": "3", "n_sequences": "3"},
+    ]
 
 
 # ── main() ───────────────────────────────────────────────────────────

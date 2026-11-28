@@ -18,42 +18,53 @@ mistaken for a bug by the next reader.
 `xfail`s are `strict=False`, so a fix does not fail the suite. Running
 `pytest -m logic -ra` prints every reason.
 
-## Why these are not fixed
+## All ten are fixed
 
-Seven of the ten are still open. Defects 7, 8 and 9 are fixed, and all three
-entries are kept because every committed campaign ran with them.
+Every one was closed on 2026-11-28. The entries are kept rather than deleted,
+because every committed campaign ran with them, so any figure or table drawn
+from a run before that date still carries whichever of them applied.
 
-Six of the ten change what a stage writes, which is why they are pinned rather
-than fixed: 1, 2, 3, 5, 6 and 10. The AVR-PikF campaign's
-`passing_summary.csv`, `cross_sequence_summary.csv` and
-`rfdiffusion_metrics.json` are committed in
-[`resurfacing-experiments`](https://github.com/joshuandwilliams/resurfacing-experiments)
-and are the primary source behind the Chapter 5 figures. Fixing a defect that
-changes one of those columns means the figures and the tables stop agreeing,
-and there is no way to tell from the file which version produced it.
+### The reasoning that held them open was wrong
 
-So the order is: pin the defect, then fix it in a change that also re-runs the
-campaign and replaces the committed outputs together. Not before.
+This section used to say that six of the ten changed what a stage writes, and
+that fixing one therefore meant re-running the AVR-PikF campaign and replacing
+the committed outputs together.
 
-Defect 4 is the exception, and it can be fixed on its own.
+That was an argument about what a fix COULD change, not evidence about what it
+WOULD change here. Measured against the campaign's own output on 2026-11-28,
+not one of the triggering conditions occurs:
 
-MMseqs2 was present when the campaign ran, so defect 4's missing-binary path
-was never taken and no committed output depends on it. The evidence is the
-campaign's own committed cluster counts. The fallback reports
-`n_clusters == n_sequences`, and `crystal_full_test_contig.mpnn_cluster_counts.csv`
-reports 40, 55, 64 and 78 clusters out of 128 sequences at the four
-thresholds, which only real clustering produces.
-`HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.def:98-102` installs it and puts
-`/opt/mmseqs/bin` on `PATH`.
+| Defect | Condition | In `crystal_full_test_contig` |
+|---|---|---|
+| 1 | two equal composite scores in a tier | 0 ties in 130 rows |
+| 2 | a `nan` median flagged `ok` | 0 of 42 rows across all 130 `passing_summary.csv` |
+| 3 | a missing DockQ metric with a blank reason | 0 of 130 |
+| 4 | MMseqs2 absent from `PATH` | never, real clustering ran |
+| 5 | a blank `mpnn_score` cell | 0 of 128 across all four sequence tables |
+| 6 | a contig resolving to no segments | never, `design_0` fixed 82 positions on chain A |
+| 7 | two or more variable de novo segments | 0 of 64 mis-mapped |
+| 8 | an inverted de novo range | no campaign contig carries one |
+| 9 | a cold-start seed in (5.0, 6.0] A | the gap existed, the entry says what it cost |
+| 10 | a selection that the sort changes | `mpnn_top_n: 128` against 128 sequences, in all 20 runs |
 
-Defect 8 was the other, and it is now fixed. It only fired on a contig the
-grammar does not allow. Every campaign contig is valid, and
-`derive_pose_contigs.strat4a_range` cannot emit an inverted range, so refusing
-one changed no committed output.
+Defect 10 is the one worth stating precisely. The bad sort key did run, but
+`rows[:128]` of 128 rows takes everything, so it decided the row order in
+`top_metadata.csv` and the file order in `top_fastas/`, never which sequences
+went forward. It becomes a real selection error only when `top_n` is set below
+the sequence count.
+
+So no figure and no table moves. The lesson is the one in the table: measure
+whether a defect fires before arguing about what fixing it would cost.
+
+### What is still outstanding
+
+The two `auto` campaigns keep the guessed residue mapping from defect 7 until
+those runs are repeated. `crystal_full_test_contig` was always exact, so
+Chapter 5 needs nothing.
 
 ---
 
-## 1. Tied cross-ranks are ordered by heap address
+## 1. Tied cross-ranks were ordered by heap address — FIXED 2026-11-28
 
 `bin/cross_sequence_summary.py:623`, `:633`
 
@@ -73,7 +84,7 @@ what a reader assumes a stable rank means.
 
 Pinned by `tests/characterization/test_cross_sequence_summary.py::test_tied_cross_ranks_must_not_depend_on_object_identity`.
 
-## 2. A `nan` median is reported as a confident prediction
+## 2. A `nan` median was reported as a confident prediction — FIXED 2026-11-28
 
 `bin/extract_passing.py:219-239`
 
@@ -94,7 +105,7 @@ unparseable string but not a parseable `nan`.
 
 Pinned by `tests/characterization/test_extract_passing.py::test_a_nan_metric_must_not_be_reported_as_confident`.
 
-## 3. A `nan` DockQ metric leaves the row looking complete
+## 3. A `nan` DockQ metric left the row looking complete — FIXED 2026-11-28
 
 `bin/compute_interface_metrics.py:390-398`
 
@@ -115,7 +126,7 @@ silently dropped". This is the one path where that does not hold.
 
 Pinned by `tests/characterization/test_interface_and_manifest_mains.py::test_a_nan_metric_must_not_be_reported_as_a_success`.
 
-## 4. A missing MMseqs2 binary fails the stage instead of falling back
+## 4. A missing MMseqs2 binary failed the stage instead of falling back — FIXED 2026-11-28
 
 `bin/mpnn_cluster_sequences.py:87`
 
@@ -128,7 +139,21 @@ a container built without MMseqs2 is the likelier of the two failures.
 
 Pinned by `tests/characterization/test_mpnn_cluster_sequences.py::test_an_absent_mmseqs_binary_should_fall_back_rather_than_raise`.
 
-## 5. An empty MPNN score cell fails the whole QC stage
+### Fixed by catching OSError
+
+`run_mmseqs_cluster` caught only `CalledProcessError`. A binary that is not on
+`PATH` raises `FileNotFoundError` and one that is not executable raises
+`PermissionError`, and neither is a `CalledProcessError`, because the process
+never starts. `OSError` is the common parent of both, so one added clause
+covers them. The stage now warns and returns `None`, and the caller reports
+`n_seqs`, which is the module's own stated design.
+
+Pinned by `test_mpnn_cluster_sequences.py::test_an_absent_mmseqs_binary_should_fall_back_rather_than_raise`,
+which no longer carries an `xfail`, with
+`test_an_absent_mmseqs_binary_names_itself_on_stderr` on the message and a
+`PermissionError` test on the other half of the clause.
+
+## 5. An empty MPNN score cell failed the whole QC stage — FIXED 2026-11-28
 
 `bin/mpnn_sequence_qc.py:134`
 
@@ -146,7 +171,22 @@ it to an empty cell too would match that intent.
 
 Pinned by `tests/characterization/test_mpnn_sequence_qc.py::test_an_unparseable_mpnn_score_should_not_fail_the_stage`.
 
-## 6. A contig that fixes nothing frees the entire receptor, and exits 0
+### Fixed by a shared helper that treats an unusable score as worst-possible
+
+`mpnn_sequence_qc` gained `WORST_MPNN_SCORE = 999.0` and `mpnn_score(row)`,
+which returns that default for an absent key, `None`, an empty string,
+whitespace or an unparsable word. The dedup read uses it, and
+`mpnn_select_top` imports it rather than repeating the idiom.
+
+999 is a large number on a negative log-likelihood, where lower is better, so
+an unscored sequence sorts last instead of taking the cohort down with it.
+That is what the `"999"` default was always for.
+
+Pinned by `test_mpnn_sequence_qc.py::test_an_unparseable_mpnn_score_should_not_fail_the_stage`,
+which no longer carries an `xfail`, and a section covering every input the
+helper takes.
+
+## 6. A contig that fixed nothing freed the entire receptor, and exited 0 — FIXED 2026-11-28
 
 `bin/pipeline_correct_sequences.py:391`, writer at `:473`
 
@@ -162,6 +202,18 @@ chain letter at the stage that made it rather than in the metrics forty
 minutes later.
 
 Pinned by `tests/characterization/test_pipeline_correct_sequences.py::test_an_empty_segment_list_should_be_reported_as_an_error`.
+
+### Fixed by aborting instead of guessing
+
+`require_segments(segments, contigs, receptor_chain)` wraps both
+`parse_contig_segments` call sites and exits when the list is empty, naming
+the contig, the chain and what would otherwise happen. A contig with no block
+for the named receptor chain is always a specification error, so it aborts
+rather than warning.
+
+Pinned by `test_pipeline_correct_sequences.py::test_an_empty_segment_list_should_be_reported_as_an_error`,
+which no longer carries an `xfail`, plus tests driving the abort through
+`main()` at both call sites.
 
 ## 7. The de novo length split was a guess when more than one segment varied — FIXED 2026-11-28
 
@@ -400,7 +452,7 @@ lacked while it was open: the skip decision itself belongs to
 `structure-negative-steering`, but the equality of the two numbers is this
 repository's to hold.
 
-## 10. Top-N selection reads the wrong score
+## 10. Top-N selection read the wrong score — FIXED 2026-11-28
 
 `bin/mpnn_select_top.py:38`
 
@@ -444,6 +496,27 @@ have to change.
 The consequence is real. No `plddt` flag is ever emitted, and raising
 `--filter-plddt-min` to 0.99 changes nothing. Pinned by
 `test_orthogonal_merge_and_collect.py::test_interface_plddt_is_never_checked_and_its_threshold_is_dead`.
+
+### Fixed by reading the column that varies
+
+`ranking_column(rows)` picks `design_region_score` when at least one row
+carries a usable value there, and falls back to `mpnn_score` otherwise. The
+fallback is deliberate: a run whose scoring step wrote the column but failed
+to fill it must not rank every sequence on the same sentinel.
+
+`selection_report.txt` now records `Ranked on: <column>`, because a cohort
+ranked on one is not comparable with a cohort ranked on the other. The report's
+score range also stopped defaulting an unusable value to `0.0`, which is a
+GOOD score on a negative log-likelihood and pulled the reported minimum below
+anything the cohort contained.
+
+It changed no committed output. Every campaign set `mpnn_top_n: 128` against
+128 sequences, so `rows[:128]` took everything and the sort decided only the
+row order.
+
+Pinned by a test whose cohort ranks completely differently under the two
+columns, asserting which sequences come out rather than only which column was
+chosen.
 
 ## `--min-hotspot-frac` does not read the hotspot list
 
