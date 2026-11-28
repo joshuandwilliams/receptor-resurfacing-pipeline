@@ -220,11 +220,19 @@ def draw(ax, *, with_text: bool, ribs: bool = True) -> None:
                          zorder=6))
 
     if with_text:
-        # Font size is in points too, so it goes through the same conversion.
-        # ReceptorResurfacing is 19 glyphs against NegativeSteering's 16, so
-        # it takes a wider spread and a smaller size to clear the rim.
-        arched_text(ax, "ReceptorResurfacing", radius=0.670, y0=-0.015,
-                    size=_pt(12.5), spread_deg=112.0)
+        # Two arcs, not one. ReceptorResurfacing is 19 glyphs against
+        # NegativeSteering's 16, and setting all 19 on a single arc forced the
+        # size down to 12.5 px-at-240 to clear the rim, which is unreadable on
+        # the README at 120 px. Split at the word boundary, each line gets a
+        # shorter arc and so a larger glyph: 18 and 15.5 against 12.5.
+        #
+        # The inner arc has to clear the effector, whose outline reaches
+        # y = 0.15 (centre -0.055 plus ry 0.205). At radius 0.545 the apex
+        # sits at y = 0.53, so the gap is half the cap height again.
+        arched_text(ax, "Receptor", radius=0.760, y0=-0.015,
+                    size=_pt(18.0), spread_deg=72.0)
+        arched_text(ax, "Resurfacing", radius=0.560, y0=-0.030,
+                    size=_pt(15.0), spread_deg=88.0)
 
     ax.set_xlim(-1.0, 1.0)
     ax.set_ylim(-1.0, 1.0)

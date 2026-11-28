@@ -210,19 +210,32 @@ covers the per-module testing strategy in full.
 | Where is the remediation at? | [`notes/remediation_state.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/remediation_state.md) |
 | What's the testing strategy? | [`notes/inventory/14_phase_2_revision_per_module_tests.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/inventory/14_phase_2_revision_per_module_tests.md) |
 | Why these test fixtures? | [`notes/inventory/15_discovery_run_path_coverage.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/inventory/15_discovery_run_path_coverage.md) |
-| How do I sync to HPC? | [`scripts/sync_to_hpc.sh`](scripts/sync_to_hpc.sh) |
 | How are containers built? | [`containers/README.md`](containers/README.md) |
 | What are the known issues? | [`notes/inventory/05_findings.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/inventory/05_findings.md) |
 
-## Development workflow
+## Developing on it
 
-Develop on Mac with Claude Code, sync to HPC with
-`./scripts/sync_to_hpc.sh`, run the pipeline or tests there, iterate.
-The HPC has no git. The Mac repo is authoritative and the only place
-commits happen. Round-trips are slow, so plan thoroughly before
-transferring, batch related changes, and lean on `pytest -m logic`
-plus static analysis (`ruff`, `vulture`, `radon`) for fast feedback
-during development.
+The `logic` tier runs anywhere Python does, with nothing installed beyond the
+`test` extra:
+
+```bash
+pip install -e '.[test]'
+pytest -m logic          # 2176 tests, no cluster, no container, no GPU
+ruff check .
+```
+
+Coverage over `bin/` is gated at 100%, so a statement added without a test
+fails the run. That tier is the fast feedback loop, and it is where a change
+should be proved before anything is submitted to a cluster.
+
+The `check_test_run` tier is the other half. It asserts against a finished
+pipeline run and needs `RECEPTOR_OUTPUT_ROOT`, a GPU and the Singularity
+images, so it is deselected by default and by CI. Each module under `tests/`
+also carries its own `run_test_*.slurm.sh` for exercising one stage on a
+cluster.
+
+`containers/Dockerfile.test` builds the same environment CI uses, if you would
+rather run the suite in a container than install the extra.
 
 ## License / contact
 
