@@ -1,0 +1,81 @@
+# =============================================================================
+# Stub-run params — resample_mpnn.nf
+# =============================================================================
+# resample_mpnn.nf copies main.nf's Step 3 to Step 5 wiring verbatim against
+# a different set of upstream inputs. That makes it the file most likely to
+# drift from main.nf, so CI walks it too.
+#
+# It reads three published artefacts from a previous run. They are committed
+# under tests/stub/source_run/ because a generated tree would have to be
+# built by the CI job before Nextflow could glob it, and all three are
+# checked with checkIfExists before any process starts.
+#
+# mpnn_top_n is zero here, which takes the branch that bypasses
+# MPNN_SELECT_TOP. params_stub.yml covers the other one.
+# =============================================================================
+
+project_name: "stub_run_resample"
+outdir: "./stub_results_resample"
+
+max_boltz2_parallel: 2
+
+# ── The run being resampled ───────────────────────────────────────────
+source_run_dir: "tests/stub/source_run"
+source_design_id: "design_0"
+
+# ── The original docking inputs, which must match the source run ──────
+pdb_file: "tests/full_test_run/af3_pikp1_native_avrpikf_complex.pdb"
+contigs: "A1-32/10-20/A46-72/6-6 C"
+receptor_chain: "A"
+effector_chain: "C"
+
+# ── ProteinMPNN ───────────────────────────────────────────────────────
+num_seqs: 2
+mpnn_sampling_temp: 0.25
+rm_aa: "C"
+mpnn_top_n: 0
+
+max_poly_x: 5
+min_pct_identity: 0.0
+max_pct_identity: 100.0
+
+# ── Negative steering ─────────────────────────────────────────────────
+negsteer_mode: "mild"
+negsteer_max_mutations: 6
+negsteer_candidate_pool_size: 10
+negsteer_protected_set_source: "design_region_union"
+negsteer_n_designs: 2
+negsteer_num_seeds: 3
+negsteer_n_cycles: 1
+negsteer_diffusion_samples: 1
+negsteer_recycling_steps: 1
+negsteer_rmsd_threshold: 5.0
+negsteer_contact_cutoff: 4.5
+negsteer_no_kernels: true
+negsteer_postprocess_rmsd_threshold: 5.0
+negsteer_postprocess_metric_column: "steered_ra_eff_vs_truth"
+negsteer_postprocess_contact_cutoff: 5.0
+
+# ── Negative controls ─────────────────────────────────────────────────
+run_negative_controls: true
+negsteer_controls_n_designs: 1
+controls_warning_ipsae_max: 0.5
+controls_warning_ra_eff_min: 5.0
+
+# ── Interface-restricted metrics ──────────────────────────────────────
+interface_plddt_trim_threshold: 50.0
+interface_intact_threshold: 5.0
+weighted_jaccard_pair_cutoff: 8.0
+
+# ── Orthogonal validation metrics ─────────────────────────────────────
+# See params_stub.yml for why these three are set rather than left to
+# site.conf. A UUID because the validator enforces that shape.
+af3_package_id: "00000000-0000-0000-0000-000000000000"
+af3_db_v3: "tests/stub/no_such_af3_db"
+af2_data_dir: "tests/stub/no_such_af2_db"
+
+af3_nomsa_seeds: [42, 123, 456]
+orthogonal_filter_sc_min: 0.55
+orthogonal_filter_bsa_min: 600
+orthogonal_filter_plddt_min: 0.75
+orthogonal_filter_af3_ra_max: 5.0

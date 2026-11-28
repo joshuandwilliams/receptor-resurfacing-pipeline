@@ -1,0 +1,6 @@
+# derived from input structure rfdiffusion_input.pdb + contigs
+# design: design_0
+# source field: receptor_contact_residues (2 residues)
+# coordinate system: 0-based positional indices on the receptor chain
+3
+4

@@ -1,0 +1,3 @@
+design,seq,mpnn_score,native_residues,designed_residues,num_changes,design_region_length_observed,design_region_spec,corrected_receptor,receptor_total_length,design_region_score
+0,0,1.0,AAAA,CCCC,4,4,10-20,GLKQKIVIKVAMEGNNC,17,1.5
+0,1,1.0,AAAA,CCCC,4,4,10-20,GLKQKIVIKVAMEGNNC,17,1.5

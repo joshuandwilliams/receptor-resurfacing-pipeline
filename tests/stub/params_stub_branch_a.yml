@@ -1,0 +1,113 @@
+# =============================================================================
+# Stub-run params — Branch A (two separate PDBs, docked by the pose solver)
+# =============================================================================
+# The companion to params_stub.yml. Branch B skips the pose solver, so
+# without this file the five processes in modules/pose_solver.nf and the
+# Branch A half of main.nf would never be walked.
+#
+# Inputs are the committed monomers tests/pose_solver/test_pose_solver.nf
+# uses, with the same contig spec and the same validated pair set. All paths
+# are relative to the repository root.
+# =============================================================================
+
+project_name: "stub_run_branch_a"
+outdir: "./stub_results_branch_a"
+
+max_boltz2_parallel: 2
+
+# ── Input: Pikp-1 HMA receptor + avr-Pia effector, as separate PDBs ──
+receptor_input: "tests/pose_solver/data/Pikp-1_HMA.pdb"
+effector_input: "tests/pose_solver/data/avr-pia.pdb"
+receptor_chain: "A"
+effector_chain: "B"
+
+# ── Pose solver ───────────────────────────────────────────────────────
+# A73-B31 and A71-B33 are the anti-parallel beta-strand contacts, A8-B22
+# the rotation anchor. The exclusion keeps the Branch A validator rule
+# and the exclusions code path in the picture.
+pose_solver_pairs: "A73-B31 A71-B33 A8-B22"
+pose_solver_exclusions: "A8-B33@4.5"
+pose_solver_min_pair_distance: 3.5
+pose_solver_max_pair_distance: 6.0
+pose_solver_pair_sc_clash_cutoff: 2.0
+pose_solver_clash_cutoff: 2.0
+pose_solver_contact_cutoff: 8.0
+pose_solver_n_restarts: 10
+pose_solver_use_de: false
+pose_solver_global_interp: true
+pose_solver_interp_weight: 10.0
+pose_solver_contig_design_region: "33-49,69-78"
+stop_after_pose_solve: false
+
+# ── RFDiffusion ───────────────────────────────────────────────────────
+contigs: "A1-32/10-30/A50-68/10-10 B"
+hotspot: ""
+num_designs: 2
+rfdiff_iterations: 10
+rfdiff_checkpoint: "Complex_beta_ckpt.pt"
+min_hotspot_frac: 0.0
+rfdiff_contact_cutoff: 8.0
+add_potential: true
+rfdiff_guide_scale: 2
+rfdiff_guide_decay: "quadratic"
+rfdiff_interface_weight: 1.0
+rfdiff_rog_weight: 0.5
+rfdiff_rog_min_dist: 5
+
+# ── Rosetta pre-validation ────────────────────────────────────────────
+sc_threshold: 0.5
+stop_after_rosetta: false
+
+# ── ProteinMPNN ───────────────────────────────────────────────────────
+num_seqs: 2
+mpnn_sampling_temp: 0.25
+rm_aa: "C"
+mpnn_top_n: 4
+
+max_poly_x: 5
+min_pct_identity: 0.0
+max_pct_identity: 100.0
+
+# ── Negative steering ─────────────────────────────────────────────────
+negsteer_mode: "mild"
+negsteer_max_mutations: 6
+negsteer_candidate_pool_size: 10
+negsteer_protected_set_source: "design_region_union"
+negsteer_n_designs: 2
+negsteer_num_seeds: 3
+negsteer_n_cycles: 1
+negsteer_diffusion_samples: 1
+negsteer_recycling_steps: 1
+negsteer_rmsd_threshold: 5.0
+negsteer_contact_cutoff: 4.5
+negsteer_no_kernels: true
+negsteer_boltz_constraints: false
+negsteer_postprocess_rmsd_threshold: 5.0
+negsteer_postprocess_metric_column: "steered_ra_eff_vs_truth"
+negsteer_postprocess_contact_cutoff: 5.0
+
+# ── Negative controls ─────────────────────────────────────────────────
+# Off here, so the stub run covers the else branch of
+# params.run_negative_controls that params_stub.yml does not.
+run_negative_controls: false
+negsteer_controls_n_designs: 1
+controls_warning_ipsae_max: 0.5
+controls_warning_ra_eff_min: 5.0
+
+# ── Interface-restricted metrics ──────────────────────────────────────
+interface_plddt_trim_threshold: 50.0
+interface_intact_threshold: 5.0
+weighted_jaccard_pair_cutoff: 8.0
+
+# ── Orthogonal validation metrics ─────────────────────────────────────
+# See params_stub.yml for why these three are set rather than left to
+# site.conf. A UUID because the validator enforces that shape.
+af3_package_id: "00000000-0000-0000-0000-000000000000"
+af3_db_v3: "tests/stub/no_such_af3_db"
+af2_data_dir: "tests/stub/no_such_af2_db"
+
+af3_nomsa_seeds: [42, 123, 456]
+orthogonal_filter_sc_min: 0.55
+orthogonal_filter_bsa_min: 600
+orthogonal_filter_plddt_min: 0.75
+orthogonal_filter_af3_ra_max: 5.0
