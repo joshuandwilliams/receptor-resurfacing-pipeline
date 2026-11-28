@@ -7,9 +7,12 @@ and turning a failure into a recorded row rather than an exception.
 
 That parsing is where these fail quietly. A column read by the wrong index
 returns a plausible number from a different metric, and every downstream table
-still looks healthy. `notes/things_to_fix.md` already records that shape
-complementarity never fires as a gate because it scores a bare backbone, so a
-wrong Sc would not be noticed by eye either.
+still looks healthy. Sc is the one worth guarding, because it is read twice at
+two thresholds on two different structures, so a wrong value lands in a
+plausible range either way: 0.3 against an RFdiffusion backbone in
+`rosetta_filtering.nf`, and 0.55 against the relaxed all-atom Boltz pose in
+`negsteer_rosetta_metrics.nf`. `docs/known_defects.md` records the split under
+"The shape-complementarity gate exists twice, with two thresholds".
 """
 from __future__ import annotations
 

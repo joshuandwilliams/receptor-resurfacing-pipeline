@@ -99,7 +99,7 @@ def test_survivors_with_orthogonal_metrics_from_merge_orthogonal_metrics_py(
     streams require GPU resources that the per-module test node does not
     provide; ``survivors_with_orthogonal_metrics.csv`` is not produced. Pin
     activates once the reference set is extended (see
-    notes/inventory/15_discovery_run_path_coverage.md §Orthogonal metrics
+    resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md §Orthogonal metrics
     Coverage gap 3).
     """
     rel = "orthogonal_metrics/survivors_with_orthogonal_metrics.csv"

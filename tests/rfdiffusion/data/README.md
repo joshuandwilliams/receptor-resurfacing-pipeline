@@ -20,7 +20,7 @@ stage in the pipeline, so this directory holds *primary* test inputs
   will be built later, in Phase 2.8, by running this test on its own
   `data/` inputs and capturing the result.
 
-See `notes/inventory/15_discovery_run_path_coverage.md` §RFDiffusion
+See `resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md` §RFDiffusion
 for the path-coverage analysis. Note the report's Coverage Gap 1.
 `passes_filter == false` is not exercisable from this fixture, because
 no discovery run has produced a failed RFDiffusion design. That branch

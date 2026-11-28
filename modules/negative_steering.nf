@@ -274,7 +274,7 @@ process NEGSTEER_CROSS_SEQUENCE {
     // imported module (design_cohort, cross_sequence_summary,
     // extract_passing, …) without sys.path acrobatics.  Nextflow
     // content-hashes the whole directory, closing the indirect-import
-    // cache-busting gap noted in notes/remediation_state.md.
+    // cache-busting gap noted in resurfacing-experiments' notes/remediation_state.md.
     path bin_dir, name: 'bin'
     // Optional MPNN scored_metadata.csv (from MPNN_DESIGN_REGION_SCORE).
     // Surfaces corrected_receptor / designed_residues / native_residues

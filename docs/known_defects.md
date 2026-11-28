@@ -20,7 +20,8 @@ mistaken for a bug by the next reader.
 
 ## Why these are not fixed
 
-Six of the eight change what a stage writes. The AVR-PikF campaign's
+Seven of the ten change what a stage writes, which is why they are pinned
+rather than fixed: 1, 2, 3, 5, 6, 7 and 10. The AVR-PikF campaign's
 `passing_summary.csv`, `cross_sequence_summary.csv` and
 `rfdiffusion_metrics.json` are committed in
 [`resurfacing-experiments`](https://github.com/joshuandwilliams/resurfacing-experiments)
@@ -31,21 +32,23 @@ and there is no way to tell from the file which version produced it.
 So the order is: pin the defect, then fix it in a change that also re-runs the
 campaign and replaces the committed outputs together. Not before.
 
-Defects 4 and 8 are the exceptions, and both can be fixed on their own.
+Three are exceptions. Defects 4 and 8 can be fixed on their own. Defect 9 is
+not this repository's to fix, because the skip decision is made inside
+`structure-negative-steering`, which this repository calls as an installed
+tool.
 
 MMseqs2 was present when the campaign ran, so defect 4's missing-binary path
-was never taken and no committed output depends on it.
+was never taken and no committed output depends on it. The evidence is the
+campaign's own committed cluster counts. The fallback reports
+`n_clusters == n_sequences`, and `crystal_full_test_contig.mpnn_cluster_counts.csv`
+reports 40, 55, 64 and 78 clusters out of 128 sequences at the four
+thresholds, which only real clustering produces.
+`HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.def:98-102` installs it and puts
+`/opt/mmseqs/bin` on `PATH`.
 
 Defect 8 only fires on a contig the grammar does not allow. Every campaign
 contig is valid, and `derive_pose_contigs.strat4a_range` cannot emit an
 inverted range, so refusing one changes no committed output either.
-
-The evidence for that is the campaign's own committed cluster counts. The
-fallback reports `n_clusters == n_sequences`, and
-`crystal_full_test_contig.mpnn_cluster_counts.csv` reports 40, 55, 64 and 78
-clusters out of 128 sequences at the four thresholds, which only real
-clustering produces. `HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.def:98-102`
-installs it and puts `/opt/mmseqs/bin` on `PATH`.
 
 ---
 
@@ -221,6 +224,62 @@ behaviour.
 
 ---
 
+## 9. The two negative-steering RMSD thresholds disagree
+
+`negsteer_rmsd_threshold` and `negsteer_postprocess_rmsd_threshold`, both in
+every campaign `params.yml`
+
+The engine decides a sequence needs no steering when every cold-start seed is
+intact and within `rmsd_threshold`. Its own message says so:
+
+```
+Cold-start all-clean (n/N seeds with ra_eff <= {rmsd_threshold} A and intact)
+  - no steering needed.
+```
+
+The pipeline passes 6.0 for that. It then calls a pose correct at
+`negsteer_postprocess_rmsd_threshold`, which the AVR-PikF campaign sets to 5.0.
+
+So a sequence whose every seed lands between 5.0 and 6.0 A is skipped as
+already good and then scored as not correctly posed. It receives neither
+steering nor credit, and nothing in its row says which of the two numbers
+decided its fate.
+
+Collapsing them to one parameter is the fix, unless the split is deliberate,
+in which case the gap between them is the band in which the pipeline declines
+to act and declines to pass.
+
+Not pinned by a test here. The skip decision belongs to
+`structure-negative-steering`, which this repository calls as an installed
+tool, so a test of it belongs in that repository.
+
+## 10. Top-N selection reads the wrong score
+
+`bin/mpnn_select_top.py:38`
+
+```python
+rows.sort(key=lambda r: float(r.get("mpnn_score", "999")))
+```
+
+`mpnn_score` is ProteinMPNN's whole-receptor negative log-likelihood. For a
+receptor where the de novo region is 20 residues against a 390-residue
+retained scaffold, that number is dominated by the scaffold, which is
+identical across every sequence being ranked.
+
+`bin/mpnn_design_region_score.py` exists to fix exactly this. It computes a
+score confined to the free positions and writes `design_region_score` into the
+metadata CSV that `mpnn_select_top` then reads. The selection never looks at
+the column.
+
+So the stage that picks which sequences go forward ranks them on a quantity
+that barely varies, while the quantity that does vary sits unread in its
+input.
+
+Pinned by `tests/characterization/test_mpnn_select_top.py`, which asserts the
+sort key is `mpnn_score`, so a change to it is a deliberate change.
+
+---
+
 # Design decisions that look like defects
 
 These are deliberate. They are listed so the next reader does not "fix" one.
@@ -235,7 +294,7 @@ itself, which is the opposite of an orthogonal check, so it is deliberately
 not checked. The flag stays `required=True` so the Nextflow caller does not
 have to change.
 
-The consequence is real: no `plddt` flag is ever emitted, and raising
+The consequence is real. No `plddt` flag is ever emitted, and raising
 `--filter-plddt-min` to 0.99 changes nothing. Pinned by
 `test_orthogonal_merge_and_collect.py::test_interface_plddt_is_never_checked_and_its_threshold_is_dead`.
 
@@ -293,3 +352,50 @@ populated one.
 
 Nothing downstream reads columns from an empty file today, which is why it has
 not bitten.
+
+## The shape-complementarity gate exists twice, with two thresholds
+
+`modules/rosetta_filtering.nf` and `modules/negsteer_rosetta_metrics.nf`
+
+Both run Rosetta's InterfaceAnalyzer, on different structures, behind
+different thresholds. Conflating them is easy and gives the wrong reading of
+either.
+
+`rosetta_filtering.nf` scores the RFdiffusion backbone (`-s ${design_pdb}`).
+RFdiffusion writes N, CA, C and O only, with de novo positions labelled
+glycine, so InterfaceAnalyzer builds side chains for the retained scaffold and
+scores the design region on backbone alone. That is why the campaign sets
+`sc_threshold: 0.3` against Rosetta's 0.62 default.
+
+`negsteer_rosetta_metrics.nf` scores the relaxed canonical Boltz pose, which
+is all-atom. That is the `sc` column in the survivors table, gated by
+`orthogonal_filter_sc_min: 0.55`.
+
+The second gate is not inert.
+`analyses/06-confidence-and-biophysical-metrics/data/crystal_full_test_contig.survivors.csv`
+holds 130 rows with Sc from 0.454 to 0.774, median 0.667, and 7 of them carry
+an `sc_too_low` flag at 0.454, 0.480, 0.519, 0.534, 0.539, 0.544 and 0.546.
+Ten rows fail `passes_orthogonal_filters` in total, the union of those 7 and
+four `bsa_too_low` rows with one row carrying both.
+
+The residual question is the first gate, not the second. Scoring shape
+complementarity on a glycine backbone measures something, and whether 0.3 is
+the right line on it has not been established either way.
+
+## MDAnalysis is installed and never imported
+
+`containers/boltz2_negsteer.def:548`, `bin/run_biophysical_metrics.py:15`
+
+`boltz2_negsteer.def` installs MDAnalysis and its build asserts the import
+succeeds. No file in `bin/` imports it, at module scope or lazily.
+
+`run_biophysical_metrics.py:15` summarises the column as "Interface H-bond
+count via MDAnalysis". The function that computes it, `_compute_hbonds`, uses
+gemmi and numpy, and its own docstring explains why MDAnalysis cannot be used
+here: Boltz emits heavy atoms only, and a charge-aware H-bond detector needs
+explicit hydrogens or partial charges. So the summary line contradicts the
+function it describes, and the dependency it names is dead weight in the
+image.
+
+The count itself is a heavy-atom geometric criterion, N/O pairs within 3.5 A
+across the two chains, which the docstring states and attributes.

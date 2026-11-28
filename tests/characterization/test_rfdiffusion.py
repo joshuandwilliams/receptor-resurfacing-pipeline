@@ -12,7 +12,7 @@ this prompt: pin JSON-DEEP and let the round-trip tell us. (Plan §2.2.)
 The fail branch of ``passes_filter`` (n_contact_pairs == 0 or
 frac_contacts_in_design < min_hotspot_frac) was not exercised by the
 discovery run and has never been observed in any real run — see
-``notes/inventory/15_discovery_run_path_coverage.md`` Coverage gap 1. It is
+``resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md`` Coverage gap 1. It is
 covered by the local-unit test at the bottom of this file rather than by a
 fixture.
 """
