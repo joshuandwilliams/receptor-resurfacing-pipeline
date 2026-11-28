@@ -336,34 +336,42 @@ def test_draw_effector_freq_bar_draws_nothing_when_there_is_no_effector_data():
         plt.close(fig)
 
 
-def test_draw_effector_freq_bar_raises_on_an_empty_effector_range():
-    """Today's behaviour for a zero-width effector range, pinned deliberately.
+def test_draw_effector_freq_bar_no_longer_raises_on_an_empty_effector_range():
+    """Changed behaviour for a zero-width effector range.
 
-    With n_eff == 0 the tick list comes out empty, the endpoint tick is appended
-    as index -1, and labelling it indexes `range[-1]` on an empty list. No input
-    to plot_contact_map can reach this, because _build_effector_freq returns
-    None rather than a zero-length range, so the branch is only reachable by
-    calling the drawer directly. The companion xfail below states the intent.
+    The tick list came out empty, the endpoint tick was appended as index -1,
+    and labelling it indexed `range[-1]` on an empty list. The drawer now
+    returns before the tick code, so no label and no axis limit is set.
     """
     fig, ax = plt.subplots()
     try:
-        with pytest.raises(IndexError):
-            rp._draw_effector_freq_bar(
-                ax, {"range": [], "freq": np.zeros(0), "n_eff": 0})
+        rp._draw_effector_freq_bar(
+            ax, {"range": [], "freq": np.zeros(0), "n_eff": 0})
+        assert ax.get_xlabel() == ""
+        assert ax.get_xlim() == (0.0, 1.0), "the default limits, untouched"
     finally:
         plt.close(fig)
 
 
-@pytest.mark.xfail(strict=False, reason=(
-    "A zero-length effector range should leave the axis empty rather than "
-    "raise IndexError while labelling a tick at index -1. Not fixed here "
-    "because _build_effector_freq never produces that shape, so the fix would "
-    "be an unverifiable change to bin/ under a characterization-only brief."))
 def test_draw_effector_freq_bar_should_tolerate_an_empty_effector_range():
+    """Nothing to draw leaves the axis empty, the same as `None` does."""
     fig, ax = plt.subplots()
     try:
         rp._draw_effector_freq_bar(ax, {"range": [], "freq": np.zeros(0),
                                         "n_eff": 0})
+        assert len(ax.patches) == 0
+    finally:
+        plt.close(fig)
+
+
+def test_draw_effector_freq_bar_tolerates_a_count_without_frequencies():
+    """The other half of the guard. A range of three residues with no
+    frequency array to go with it has no maximum to scale the y axis to, so
+    the bar is skipped rather than `max()` raising on an empty array."""
+    fig, ax = plt.subplots()
+    try:
+        rp._draw_effector_freq_bar(ax, {"range": [95, 96, 97],
+                                        "freq": np.zeros(0), "n_eff": 3})
         assert len(ax.patches) == 0
     finally:
         plt.close(fig)
