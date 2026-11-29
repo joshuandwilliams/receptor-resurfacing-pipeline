@@ -255,7 +255,8 @@ process RFDIFFUSION_FILTER {
         done
         printf '], "fixed_residues": [], "hotspot_residues": [],'
         printf ' "rfdiff_contact_cutoff": ${rfdiff_contact_cutoff},'
-        printf ' "min_hotspot_frac": ${min_hotspot_frac}}\\n'
+        printf ' "min_design_region_contact_frac": ${min_design_region_contact_frac},'
+        printf ' "min_hotspot_frac": ${min_design_region_contact_frac}}\\n'
     } > rfdiffusion_metrics.json
 
     N=\$(wc -l < passing_designs.txt | tr -d ' ')
