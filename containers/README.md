@@ -2,22 +2,49 @@
 
 ## Docker, for the images that can be built that way
 
-`containers/Dockerfile.test` builds the logic-tier test image. It replaces the
+`containers/Dockerfile.test` builds the test image. It replaced the
 self-contained build that `pytest_runner.def` used to carry, which could only
 run inside the JIC network because it bootstrapped from
-`http://yum-repos.hpccluster/`.
+`http://yum-repos.hpccluster/`. There is no `pytest_runner.def` any more, for
+the reason below.
+
+Build from the repository root, not from `containers/`, because
+`pyproject.toml` is copied in. The image installs the `test` extra, so
+pyproject is the only place the dependency list is written.
+
+### All three steps run on the Mac
+
+Apptainer needs a Linux kernel and will not install on macOS, so a `.def` is
+no use here: there is nothing on the Mac to run it, and the cluster's login
+and submission nodes are airgapped. Run Apptainer inside a container instead,
+against a saved tarball. Same recipe as
+`structure-negative-steering/containers/README.md`, which is how
+`negative_steering/testing/negsteer-test.img` was produced:
 
 ```bash
-docker build -t rrp-test:dev -f containers/Dockerfile.test .
-apptainer build pytest_runner.img docker-daemon://rrp-test:dev
+docker build --platform linux/amd64 -t joshuandwilliams/rrp-test:0.4.0 \
+    -f containers/Dockerfile.test .
+docker save joshuandwilliams/rrp-test:0.4.0 -o /tmp/rrp-test_0.4.0.tar
+docker run --rm --privileged --platform linux/amd64 -v /tmp:/work \
+    quay.io/singularity/singularity:v3.11.4 \
+    build /work/pytest_runner.img docker-archive:///work/rrp-test_0.4.0.tar
 ```
 
-Build from the repository root, not from `containers/`, because `pyproject.toml`
-is copied in. The image installs the `test` extra, so pyproject is the only
-place the dependency list is written. Verified by building it and running the
-suite inside: 559 passed, 7 skipped, the same counts as on the host. 826 MB.
+Then copy `pytest_runner.img` to `JoshW_Software/containers/` and point the
+checkout's `containers/pytest_runner.img` symlink at it.
 
-`pytest_runner.def` now bootstraps from that image rather than building its own.
+`/work` is a bind mount of the Mac's `/tmp` inside that Singularity container.
+It does not exist on the cluster, and no tarball is copied anywhere: the
+finished image is what crosses.
+
+`--platform linux/amd64` is required. Without it an Apple-silicon Mac produces
+an arm64 image that will not run on the cluster. `--privileged` is what lets
+the build create a filesystem image.
+
+Built 2026-11-29: 826 MB Docker image to a 267 MB SIF, holding python 3.11.13,
+pytest 9.2.0, pytest-cov 7.1.0, pandas 3.1.1, numpy 2.4.6, scipy 1.17.1,
+gemmi 0.7.5, Pillow 13.0.0, scikit-image 0.26.0, biopython 1.88 and
+matplotlib 3.11.2, read back off the built image.
 
 The other four `.def` files are not ported. `boltz2_negsteer.def` builds the
 Boltz-2 image, and the negative-steering engine it was built for is a separate
@@ -89,7 +116,7 @@ confirm every symlink resolves and every tool inside the images is reachable.
 | `HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.def` | `params.rfdiff_container` — used by `rfdiffusion.nf`, `proteinmpnn.nf`, `preprocessing.nf`, `pose_solver.nf`, the plotting steps in `negative_steering.nf` and `negsteer_orthogonal_metrics.nf`.                                                                                                                                                                                                                                       | 3.10   | PyTorch 2.4.0 + CUDA 12.4, RFDiffusion (with model weights + schedules), ProteinMPNN, ColabDesign v1.1.1, DGL, e3nn 0.5.5, HADDOCK3 (bundled CNS binary) + OpenMM 8.2 + pdbfixer, MMseqs2; numpy / scipy / pandas / biopython / py3Dmol. |
 | `Rosetta.def`            | `params.rosetta_container` — used by `rosetta_filtering.nf` and `negsteer_rosetta_metrics.nf`.                                                                                                                                                                                                                                                                                                                                  | 3.12   | Rosetta 3.15 source build, release mode, four apps only: `rosetta_scripts`, `score_jd2`, `InterfaceAnalyzer`, `relax`. Plus numpy / scipy / pandas / biopython / matplotlib for analysis.                                         |
 | `boltz2_negsteer.def`    | `params.boltz2_container` — used by `negative_steering.nf`, `negsteer_biophysical_metrics.nf`, `negsteer_orthogonal_metrics.nf` (DockQ step), `negsteer_interface_metrics.nf`, `negsteer_controls.nf`, `negsteer_manifest.nf`, and the post-processing step in `negsteer_af3_nomsa.nf`.                                                                                                                                            | 3.11   | Boltz-2 (with pre-downloaded weights: `boltz2_conf.ckpt`, `boltz2_aff.ckpt`, `mols/`), PyTorch 2.6.0+cu124 against system-level CUDA 12.8 runtime, cuEquivariance 0.9.1 (cu12) kernels, trifast 0.1.13, DockQ, freesasa, MDAnalysis, gemmi, scikit-learn. |
-| `pytest_runner.def`      | Characterisation test suite under `tests/characterization/` (every `logic` and `check_test_run` tier test invoked via `pytest`); not referenced from `nextflow.config`.                                                                                                                                                                                                                                          | 3.11   | pytest, pandas, numpy, Pillow (`PIL`), scikit-image (`skimage`). No PyTorch, no CUDA, no pipeline runtime — the comparators only diff files produced by upstream stages. Package set matches the `[project.optional-dependencies]` "test" extra in `pyproject.toml`. |
+| `Dockerfile.test`        | Characterisation test suite under `tests/characterization/` (every `logic` and `check_test_run` tier test invoked via `pytest`); not referenced from `nextflow.config`.                                                                                                                                                                                                                                          | 3.11   | pytest, pandas, numpy, Pillow (`PIL`), scikit-image (`skimage`). No PyTorch, no CUDA, no pipeline runtime — the comparators only diff files produced by upstream stages. Package set matches the `[project.optional-dependencies]` "test" extra in `pyproject.toml`. |
 
 ## Building
 
@@ -108,7 +135,6 @@ sudo singularity build HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.img  HADDOCK_RFDi
 sudo singularity build Rosetta.img            Rosetta.def
 sudo singularity build boltz2_negsteer.img    boltz2_negsteer.def
 sudo singularity build NextFlow.img           NextFlow.def
-sudo singularity build pytest_runner.img      pytest_runner.def
 ```
 
 Substitute `.sif` for `.img` if your Singularity / Apptainer version produces
