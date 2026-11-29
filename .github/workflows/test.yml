@@ -214,6 +214,56 @@ jobs:
       #
       # Branch B: 2 designs x 2 sequences = 4 steered rows, plus 2 controls.
       # The survivor manifest excludes controls, so it carries 4 rows.
+      # The six per-module harnesses each copy a block of main.nf's wiring, so
+      # each one drifts from it, and until now nothing compared the two.
+      #
+      # Measured against the five defects found on 2026-11-29, by putting each
+      # back and re-running this step:
+      #
+      #   caught - tests/negative_steering passing a script deleted in
+      #     6f06cb3. DSL resolution refuses it before any task runs:
+      #     "declares 7 inputs but was called with 8 arguments".
+      #   caught - the missing tests/<module>/containers symlink, since the
+      #     stub profile still resolves ${projectDir}/containers paths.
+      #   not caught - the bare .collect() where main.nf has .ifEmpty([]).
+      #     Put back, this step still exits 0, because the stubbed AF3
+      #     processes succeed and the collect is never empty. Only a run that
+      #     loses AF3 deadlocks, and the stub profile cannot lose it.
+      #   not caught - EXTRACT_SURVIVOR_MANIFEST's stub guessing a filename no
+      #     fixture contains. On Linux `readlink -f` returns a path whose leaf
+      #     does not exist and exits 0, so the stub wrote that path and
+      #     reported success. Checked on the cluster: readlink -f of an absent
+      #     leaf prints the path and exits 0.
+      #   not caught - the missing partition, because the stub profile runs on
+      #     the local executor and submits nothing.
+      #
+      # So this step closes the arity and path-resolution class. The other
+      # three need a real submission, which is the check_test_run tier.
+      - name: Stub-run every per-module harness
+        run: |
+          set -euo pipefail
+          for nf in tests/rfdiffusion/test_rfdiffusion.nf \
+                    tests/rosetta_filtering/test_rosetta_filtering.nf \
+                    tests/proteinmpnn/test_proteinmpnn.nf \
+                    tests/negative_steering/test_negative_steering.nf \
+                    tests/orthogonal_metrics/test_orthogonal_metrics.nf \
+                    tests/pose_solver/test_pose_solver.nf; do
+            echo "::group::$nf"
+            # Each harness reads nextflow.config by -c, exactly as its
+            # launcher does, so the label-to-resource wiring is the same one
+            # a cluster run gets.
+            NXF_WORK="$RUNNER_TEMP/work_$(basename "$nf" .nf)" \
+              nextflow run "$nf" -c nextflow.config -profile stub -stub-run
+            echo "::endgroup::"
+          done
+
+          # Every harness prints its own completion banner and exits 0 either
+          # way, so the exit status above is not the whole check. Assert the
+          # terminal file each one publishes.
+          test -f tests/negative_steering/receptor_resurfacing_results/negative_steering/cross_sequence_summary.csv
+          test -f tests/orthogonal_metrics/receptor_resurfacing_results/orthogonal_metrics/survivors_with_orthogonal_metrics.csv
+          echo "all six per-module harnesses walk their DAG"
+
       - name: Assert the stub runs produced the fan-out the params imply
         run: |
           set -euo pipefail

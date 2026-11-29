@@ -768,9 +768,13 @@ is not what the committed `tests/orthogonal_metrics` fixture holds, where the
 representative is a steered prediction at
 `cycle_0/steered/<design>_s<seed>/prediction.pdb`.
 
-On Linux `readlink -f` succeeds on a path whose leaf does not exist, so the
-stub wrote dead paths into the manifest and the harness reported success. On
-BSD it exits non-zero, and under `set -e` that made the stub Linux-only.
+On BSD `readlink -f` exits non-zero on a path whose leaf does not exist, and
+under `set -e` that made the stub Linux-only. That is how it was found. On
+Linux it prints the path and exits 0 — checked on the cluster, where
+`readlink -f /tmp/definitely_absent_leaf_xyz` prints the path with rc=0 — so
+the stub would have written a dead path into the manifest and reported
+success. It had not done so yet, because nothing stubbed this harness until
+the CI step added in the same change.
 
 It now cuts the CSV's `rep_canonical_pdb` at the last `/<seq_name>/`, which
 yields the right tail in both shapes, skips a row that does not resolve as the
