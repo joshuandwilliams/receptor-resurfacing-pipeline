@@ -411,6 +411,8 @@ PARAM_SPECS: List[ParamSpec] = [
               {"pattern": r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}"
                           r"-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"},
               "NBI source-package UUID for AlphaFold 3"),
+    ParamSpec("af3_package_cmd",   "non_empty_str", {},
+              "the `package` helper itself, bare name or absolute path"),
     ParamSpec("af3_model_dir",     "non_empty_str", {},
               "directory containing af3.bin"),
     ParamSpec("af3_db_v3",         "non_empty_str", {},
