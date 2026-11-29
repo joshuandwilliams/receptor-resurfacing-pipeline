@@ -106,6 +106,16 @@ From: joshuandwilliams/rrp-test:0.4.0
     export MPLBACKEND=Agg
     export PATH=/usr/local/bin:$PATH
 
+%post
+    set -eu
+    # Checks only. No installs: the Docker image decides what is in here, and
+    # anything added at this point would be a second place that is decided.
+    python -c "import pytest, pytest_cov, pandas, numpy, scipy, gemmi, PIL, skimage, Bio, matplotlib; print('imports OK')"
+    command -v pytest
+    command -v python
+    python -c "import sys; assert sys.version_info[:2] == (3, 11), sys.version"
+    echo "pytest_runner image ready"
+
 %runscript
     exec pytest "$@"
 
