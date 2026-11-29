@@ -153,7 +153,7 @@ def test_a_zero_minimum_passes_everything(tmp_path):
     receptor-effector contacts falling inside the design region, and the
     hotspot list is parsed but not used."""
     inp, designs = _stage(tmp_path, n_designs=3)
-    _run(tmp_path, inp, designs, min_hotspot_frac=0.0)
+    _run(tmp_path, inp, designs, min_design_region_contact_frac=0.0)
     _m, summary, passing = _outputs(tmp_path)
     assert summary["n_passing"] == 3
     assert len(passing) == 3
@@ -164,7 +164,7 @@ def test_an_unreachable_minimum_filters_everything(tmp_path):
     """A fraction above 1.0 cannot be met, so every design must be filtered
     and the files must still be written."""
     inp, designs = _stage(tmp_path, n_designs=3)
-    _run(tmp_path, inp, designs, min_hotspot_frac=1.5)
+    _run(tmp_path, inp, designs, min_design_region_contact_frac=1.5)
     _m, summary, passing = _outputs(tmp_path)
     assert summary["n_passing"] == 0
     assert passing == []
@@ -176,7 +176,7 @@ def test_the_minimum_is_recorded_in_the_summary(tmp_path):
     """The threshold that produced the counts has to travel with them, or a
     rerun at a different setting is indistinguishable."""
     inp, designs = _stage(tmp_path, n_designs=2)
-    _run(tmp_path, inp, designs, min_hotspot_frac=0.25)
+    _run(tmp_path, inp, designs, min_design_region_contact_frac=0.25)
     _m, summary, _p = _outputs(tmp_path)
     assert summary["min_hotspot_frac"] == pytest.approx(0.25)
 
@@ -186,7 +186,7 @@ def test_a_separated_complex_has_no_contacts_and_is_filtered(tmp_path):
     """No interface means the fraction is undefined. The design must not pass
     a gate it cannot be measured against."""
     inp, designs = _stage(tmp_path, n_designs=2, separation=60.0)
-    _run(tmp_path, inp, designs, min_hotspot_frac=0.1)
+    _run(tmp_path, inp, designs, min_design_region_contact_frac=0.1)
     _m, summary, _p = _outputs(tmp_path)
     assert summary["n_passing"] == 0
 
@@ -209,8 +209,8 @@ def test_the_contact_cutoff_reaches_the_contact_count(tmp_path):
 @pytest.mark.logic
 def test_a_hotspot_list_is_accepted_and_does_not_crash(tmp_path):
     """hotspot_residues is parsed and written into the metrics but does not
-    gate, which docs/known_defects.md records under '--min-hotspot-frac does
-    not read the hotspot list'."""
+    gate, which docs/known_defects.md records under the renamed
+    --min-design-region-contact-frac entry."""
     inp, designs = _stage(tmp_path, n_designs=2)
     assert _run(tmp_path, inp, designs, hotspot="B2,B3") == 0
     _m, summary, _p = _outputs(tmp_path)
@@ -276,3 +276,30 @@ def test_the_fixed_residue_set_is_written(tmp_path):
     _run(tmp_path, inp, designs, contigs="A1-8/4-4/A13-20 B")
     metrics, _s, _p = _outputs(tmp_path)
     assert metrics["fixed_residues"], "the retained residues must be recorded"
+
+
+# ── The deprecated flag name ─────────────────────────────────────────
+
+@pytest.mark.logic
+def test_the_old_flag_name_still_works(tmp_path):
+    """Twenty committed params.yml files carry min_hotspot_frac.
+
+    Dropping the name would have left every one of them silently falling back
+    to 0.0, turning a configured gate off without saying so. The alias is
+    honoured instead, and the value reaches the gate.
+    """
+    inp, designs = _stage(tmp_path, n_designs=3)
+    _run(tmp_path, inp, designs, min_hotspot_frac=1.5)
+    _m, summary, passing = _outputs(tmp_path)
+    assert summary["n_passing"] == 0, "an unreachable minimum must still filter"
+    assert passing == []
+    assert summary["min_design_region_contact_frac"] == pytest.approx(1.5)
+
+
+@pytest.mark.logic
+def test_giving_both_names_is_refused(tmp_path):
+    """Silently preferring one would hide a contradictory configuration."""
+    inp, designs = _stage(tmp_path, n_designs=1)
+    code = _run(tmp_path, inp, designs,
+                min_design_region_contact_frac=0.5, min_hotspot_frac=0.1)
+    assert code != 0

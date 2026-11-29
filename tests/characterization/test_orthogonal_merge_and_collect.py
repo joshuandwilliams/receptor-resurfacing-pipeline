@@ -36,7 +36,9 @@ PASSING = {
     "sc": "0.700",
     "bsa": "900",
     "rosetta_ddg": "-50.0",
-    "interface_plddt": "0.10",
+    # Above LIMITS["plddt_min"], so the default row carries no flag at all.
+    # It used to be 0.10, which was fine while pLDDT was never checked.
+    "interface_plddt": "0.90",
 }
 LIMITS = dict(af3_ra_max=5.0, sc_min=0.300, bsa_min=400.0, plddt_min=0.75)
 
@@ -136,21 +138,53 @@ def test_rosetta_ddg_is_carried_but_never_thresholded():
 
 
 @pytest.mark.logic
-def test_interface_plddt_is_never_checked_and_its_threshold_is_dead():
-    """docs/known_defects.md records this. The flag is required by the CLI
-    so the Nextflow caller need not change, and it has no effect.
+def test_a_low_interface_plddt_is_flagged_but_does_not_gate():
+    """Changed 2026-11-28. It used to emit nothing at all.
 
-    Both a pLDDT far below the minimum and a changed minimum leave the row
-    passing with no pLDDT flag.
+    A low interface pLDDT is now named in orthogonal_flags and still leaves
+    passes_orthogonal_filters at 1. The value is worth reporting, because the
+    within-backbone sibling analysis found it the strongest discriminator of
+    which sibling hits at 88% accuracy.
     """
     row = _filtered(interface_plddt="0.01")
+    assert "interface_plddt_below_min:0.010" in row["orthogonal_flags"]
     assert row["passes_orthogonal_filters"] == "1"
-    assert "plddt" not in row["orthogonal_flags"].lower()
 
-    strict = dict(PASSING)
-    mom._apply_filters(strict, **{**LIMITS, "plddt_min": 0.99})
-    assert strict["passes_orthogonal_filters"] == "1"
-    assert "plddt" not in strict["orthogonal_flags"].lower()
+
+@pytest.mark.logic
+def test_gating_on_interface_plddt_would_discard_the_one_working_design():
+    """Why it must never gate, stated as the case that proves it.
+
+    Negative steering pushes the prediction away from the pose Boltz prefers,
+    so a design that needed heavy steering sits further from Boltz's own first
+    choice and its confidence falls. On the AVR-PikF campaign d26_s1 was the
+    only design giving effector-dependent cell death in planta, it required
+    steering, and its pLDDT of 0.849 was the lowest of the ten infiltrated.
+    Chapter 5 records both at nextflow-pipeline-max-effectors.qmd:310.
+
+    At the shipped 0.75 minimum it is flagged and still passes. A gate would
+    have thrown it away.
+    """
+    row = _filtered(interface_plddt="0.849")
+    assert row["passes_orthogonal_filters"] == "1"
+    assert "interface_plddt" not in row["orthogonal_flags"], \
+        "0.849 is above the 0.75 minimum, so it should not even be flagged"
+
+    harsher = _filtered(interface_plddt="0.849",
+                        **{})  # same row, stricter limit below
+    mom._apply_filters(harsher, **{**LIMITS, "plddt_min": 0.90})
+    assert harsher["passes_orthogonal_filters"] == "1", \
+        "even well below the minimum it must not gate"
+    assert "interface_plddt_below_min" in harsher["orthogonal_flags"]
+
+
+@pytest.mark.logic
+def test_a_missing_interface_plddt_is_not_flagged():
+    """Absent is not low. A blank column means the metric was not computed,
+    and inventing a warning for it would be noise."""
+    row = _filtered(interface_plddt="")
+    assert "interface_plddt" not in row["orthogonal_flags"]
+    assert row["passes_orthogonal_filters"] == "1"
 
 
 @pytest.mark.logic

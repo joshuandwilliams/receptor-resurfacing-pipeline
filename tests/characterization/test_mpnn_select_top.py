@@ -487,32 +487,57 @@ def test_the_empty_report_omits_the_score_range_rather_than_inventing_one(
 
 
 @pytest.mark.logic
-def test_the_empty_cohort_writes_a_three_column_header_not_the_input_header(
+def test_the_empty_cohort_no_longer_writes_a_three_column_header(
         monkeypatch, tmp_path):
-    """Today's behaviour, pinned. The populated path copies the input's ten
-    columns through; the empty path writes a hardcoded three. A reader that
-    indexes top_metadata.csv by column therefore sees a different schema
-    depending on whether anything was selected."""
+    """Changed behaviour. The empty path used to write a hardcoded
+    'design,seq,mpnn_score' while the populated path copied the input's ten
+    columns through, so a reader indexing top_metadata.csv by column saw a
+    different schema depending on whether anything was selected."""
     fastas, meta = _cohort(tmp_path, {})
     out = tmp_path / "out"
     _run(monkeypatch, fastas, meta, out, 3)
-    assert (out / "top_metadata.csv").read_text() == "design,seq,mpnn_score\n"
+    assert _metadata(out)[0] != ["design", "seq", "mpnn_score"]
+    assert _metadata(out)[1] == []
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Defect: the empty-selection branch writes a hardcoded "
-    "'design,seq,mpnn_score' header instead of the input CSV's columns, so "
-    "top_metadata.csv changes schema when nothing is selected. Not fixed "
-    "here because these are characterization tests and bin/ is unchanged; "
-    "the fix is to carry the input fieldnames through both branches."))
 def test_the_empty_cohort_should_keep_the_input_header(monkeypatch, tmp_path):
+    """The header is the input's columns whether or not anything survived, so
+    the schema does not depend on the selection size."""
     fastas, meta = _cohort(tmp_path, {})
     out = tmp_path / "out"
     _run(monkeypatch, fastas, meta, out, 3)
     with open(meta, newline="") as f:
         expected = list(csv.DictReader(f).fieldnames or [])
     assert _metadata(out)[0] == expected
+
+
+@pytest.mark.logic
+def test_the_header_is_the_same_whether_or_not_anything_was_selected(
+        monkeypatch, tmp_path):
+    """The property the two branches now share. One cohort of one sequence
+    selected, the same cohort selected down to nothing."""
+    fastas, meta = _cohort(tmp_path, {("0", "0"): 1.0})
+    _run(monkeypatch, fastas, meta, tmp_path / "some", 1)
+    _run(monkeypatch, fastas, meta, tmp_path / "none", 0)
+    assert _selected(tmp_path / "some") == [("0", "0")]
+    assert _selected(tmp_path / "none") == []
+    assert _metadata(tmp_path / "some")[0] == _metadata(tmp_path / "none")[0]
+
+
+@pytest.mark.logic
+def test_a_metadata_file_with_no_header_at_all_keeps_the_minimal_columns(
+        monkeypatch, tmp_path):
+    """A zero-byte qc_metadata.csv carries no schema to copy through, so the
+    three columns the prediction stage downstream needs are written instead of
+    an empty header line."""
+    fastas = tmp_path / "qc_fastas"
+    fastas.mkdir(parents=True, exist_ok=True)
+    meta = tmp_path / "qc_metadata.csv"
+    meta.write_text("")
+    out = tmp_path / "out"
+    assert _run(monkeypatch, fastas, meta, out, 3) == 0
+    assert _metadata(out)[0] == ["design", "seq", "mpnn_score"]
 
 
 # ── An unusable score ────────────────────────────────────────────────
@@ -547,30 +572,40 @@ def test_a_blank_score_should_sort_last_like_an_absent_column(monkeypatch, tmp_p
     assert _selected(out) == [("0", "0"), ("0", "1")]
 
 
-# ── Defects pinned ───────────────────────────────────────────────────
+# ── The size of the selection ────────────────────────────────────────
 
 @pytest.mark.logic
-def test_a_negative_top_n_selects_all_but_the_worst(monkeypatch, tmp_path):
-    """Today's behaviour, pinned. --top-n is sliced as rows[:n] with no
-    validation, so -1 is a Python negative slice: it drops the worst
-    sequence and keeps the other two. The report then prints
-    'Selected top -1: 2'."""
-    fastas, meta = _cohort(tmp_path, {("0", "0"): 1.0, ("0", "1"): 2.0,
-                                      ("0", "2"): 3.0})
-    out = tmp_path / "out"
-    assert _run(monkeypatch, fastas, meta, out, -1) == 0
-    assert _selected(out) == [("0", "0"), ("0", "1")]
-    assert "Selected top -1: 2" in (out / "selection_report.txt").read_text()
-
-
-@pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Defect: a negative --top-n is interpreted as a negative slice and "
-    "quietly selects all-but-N sequences rather than being rejected. Not "
-    "fixed here because bin/ is unchanged under a characterization pass; "
-    "the fix is to reject top_n < 0 in parse_args."))
-def test_a_negative_top_n_should_be_rejected(monkeypatch, tmp_path):
+def test_a_negative_top_n_no_longer_selects_all_but_the_worst(monkeypatch,
+                                                              tmp_path):
+    """Changed behaviour. --top-n was sliced as rows[:n] with no validation,
+    so -1 was a Python negative slice: it dropped the worst sequence, kept
+    the other two and reported 'Selected top -1: 2'. Nothing is written
+    now."""
     fastas, meta = _cohort(tmp_path, {("0", "0"): 1.0, ("0", "1"): 2.0,
                                       ("0", "2"): 3.0})
     out = tmp_path / "out"
     assert _run(monkeypatch, fastas, meta, out, -1) == 2
+    assert not (out / "top_metadata.csv").exists()
+
+
+@pytest.mark.logic
+def test_a_negative_top_n_should_be_rejected(monkeypatch, tmp_path, capsys):
+    """A negative selection size is a caller's mistake, and its slice
+    semantics mean the cohort it produces is well-formed and wrong."""
+    fastas, meta = _cohort(tmp_path, {("0", "0"): 1.0, ("0", "1"): 2.0,
+                                      ("0", "2"): 3.0})
+    out = tmp_path / "out"
+    assert _run(monkeypatch, fastas, meta, out, -1) == 2
+    assert "--top-n must be 0 or greater" in capsys.readouterr().err
+
+
+@pytest.mark.logic
+def test_a_top_n_of_zero_is_still_accepted(monkeypatch, tmp_path):
+    """Zero is a real request, not a mistake, so only negatives are refused.
+    The three published files are written and the cohort is empty."""
+    fastas, meta = _cohort(tmp_path, {("0", "0"): 1.0, ("0", "1"): 2.0})
+    out = tmp_path / "out"
+    assert _run(monkeypatch, fastas, meta, out, 0) == 0
+    assert _selected(out) == []
+    assert _copied(out) == []
+    assert "Selected top 0: 0" in (out / "selection_report.txt").read_text()

@@ -1072,7 +1072,9 @@ def main():
     designs = data.get("designs", [])
     global_design_residues = set(data.get("design_residues", []))
     fixed_residues = set(data.get("fixed_residues", []))
-    threshold = data.get("min_hotspot_frac", 0.0)
+    # Either key, matching bin/rfdiffusion_plots.py.
+    threshold = data.get("min_design_region_contact_frac",
+                         data.get("min_hotspot_frac", 0.0))
     print(f"  designs: {len(designs)}")
 
     if not designs:

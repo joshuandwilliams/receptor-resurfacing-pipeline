@@ -165,7 +165,7 @@ class BoltzConfidenceMetrics:
             if float(arr.max()) <= 1.5:
                 mean *= 100.0
             self._cached_avg_plddt = round(mean, 2)
-        except (OSError, ValueError, KeyError, ImportError):
+        except (OSError, EOFError, ValueError, KeyError, ImportError):
             self._cached_avg_plddt = None
         return self._cached_avg_plddt
 
