@@ -747,14 +747,26 @@ Five separate causes, each fixed in #66 or #67.
 
 | | What it broke | Why nothing caught it |
 |---|---|---|
-| No `tests/<module>/containers` symlink | `${projectDir}/containers/...` resolved under `tests/<module>/`, so every Singularity call died `could not open image` | `tests/<module>/bin` is a tracked symlink; `containers` was simply never added alongside it |
+| No `tests/<module>/containers` symlink | `${projectDir}/containers/...` resolved under `tests/<module>/`, so every Singularity call died `could not open image` | `tests/<module>/bin` is a tracked symlink; `containers` was simply never added alongside it. `projectDir` is the entry script's directory, not the config file's, so `nextflow.config`'s container params rebase onto the harness directory whenever a harness is the entry script |
 | Racy launcher extraction | Two harnesses died `Text file busy`; one ran a truncated launcher, did nothing and exited 0 | All five share one `NXF_HOME`, and a half-written launcher is still `chmod +x`, so `[ ! -x ]` passed |
 | No partition reached Nextflow | GPU stages were refused: `Requested node configuration is not available` | Neither the harnesses nor `tests/run_tests.sh` sourced `scripts/site_conf.sh`, so `System.getenv('RECEPTOR_PARTITION_GPU')` was null and no `#SBATCH -p` was emitted. It worked only from a shell that had already sourced `site.conf` by hand, which no document in the repository says to do. CPU stages survive it, so two of five still passed |
 | A deleted script, still passed | `Process NEGSTEER_RUN_ONE declares 7 inputs but was called with 8` | `bin/negative_steering_run_one.sh` went with the vendored engine in 6f06cb3. `main.nf` dropped the argument at all four of its call sites; the harness kept it |
 | A skipped AF3 stream hangs the DAG | `NEGSTEER_ORTHOGONAL_METRICS` waited on a value channel that never bound, for the job's whole 72-hour walltime | An empty `.collect()` emits nothing, and Nextflow calls that ACTIVE, not an error. `main.nf` has `.ifEmpty([])` at both of its call sites; the harness had the bare `.collect()` |
 
-The last two are the same shape as the three `main.nf` wiring defects the stub
-DAG caught earlier in this remediation. A harness that copies a block out of
+`pose_solver` was missed when the other five symlinks were added, and would
+have failed the same way. Measured by probing the resolved value from a script
+in its directory:
+
+```
+rfdiff_container = .../tests/pose_solver/containers/HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.img
+exists?          = false
+```
+
+The stub profile does not invoke Singularity, so no stub run can catch this
+one. Its symlink is added here.
+
+The two wiring defects are the same shape as the three `main.nf` wiring
+defects the stub DAG caught earlier in this remediation. A harness that copies a block out of
 `main.nf` drifts from it, and nothing compares the two.
 
 ## And a stub that resolved nothing and reported success
