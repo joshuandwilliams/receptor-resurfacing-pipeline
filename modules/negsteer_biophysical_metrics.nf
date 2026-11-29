@@ -51,4 +51,16 @@ process NEGSTEER_BIOPHYSICAL_METRICS {
             --contact-cutoff ${params.negsteer_postprocess_contact_cutoff} \\
             --output-csv biophysical_summary.csv
     """
+
+    // The four columns run_biophysical_metrics.py writes, keyed by
+    // seq_name for the merge.  bsa sits above
+    // orthogonal_filter_bsa_min so the stub run reaches the end of the
+    // cascade with no flags raised.
+    stub:
+    """
+    {
+        printf 'seq_name,bsa,interface_hbonds,biophysical_failures\\n'
+        printf '${seq_name},900.0,4,\\n'
+    } > biophysical_summary.csv
+    """
 }

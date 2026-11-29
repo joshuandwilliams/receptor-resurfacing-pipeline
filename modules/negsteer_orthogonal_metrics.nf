@@ -80,6 +80,37 @@ process NEGSTEER_ORTHOGONAL_METRICS {
     head -1 survivors_with_orthogonal_metrics.csv
     echo "(row count: \$(tail -n +2 survivors_with_orthogonal_metrics.csv | wc -l))"
     """
+
+    // Append the merged column set to the incoming rows.  The three
+    // per-survivor streams are checked by counting what was staged
+    // rather than by joining on seq_name, which is enough to catch an
+    // emit that stopped reaching the merge: a stream wired to the wrong
+    // output arrives here with zero files and the count says so.
+    stub:
+    """
+    set -euo pipefail
+
+    NEW='af3_nomsa_best_ra_eff,af3_nomsa_mean_ra_eff,af3_nomsa_best_iptm'
+    NEW="\$NEW,af3_nomsa_mean_iptm,af3_nomsa_n_correct_interface"
+    NEW="\$NEW,af3_nomsa_total_predictions,af3_nomsa_failures"
+    NEW="\$NEW,bsa,interface_hbonds,biophysical_failures"
+    NEW="\$NEW,sc,rosetta_ddg,rosetta_failures"
+    NEW="\$NEW,orthogonal_flags,passes_orthogonal_filters"
+
+    head -1 ${cross_sequence_summary_with_interface_metrics_csv} \\
+        | sed "s/\$/,\$NEW/" > survivors_with_orthogonal_metrics.csv
+    tail -n +2 ${cross_sequence_summary_with_interface_metrics_csv} \\
+        | sed 's/\$/,1.0,1.0,0.5,0.5,1,1,,900.0,4,,0.70,-30.0,,,1/' \\
+        >> survivors_with_orthogonal_metrics.csv
+
+    # The trailing `|| true` matters under pipefail.  The AF3 stream is
+    # skip-on-error and reaches this process through ifEmpty([]), so its
+    # directory legitimately holds nothing and ls exits non-zero.
+    for stream in af3 biophysical rosetta; do
+        n=\$( (ls -1 \${stream}_inputs/*/*.csv 2>/dev/null || true) | wc -l | tr -d ' ')
+        echo "stub merge: \$stream stream staged \$n summary CSV(s)"
+    done
+    """
 }
 
 
@@ -144,5 +175,14 @@ process ORTHOG_PLOTS {
             --survivors-csv     ${survivors_csv} \\
             --cross-summary-csv ${cross_summary_csv} \\
             --outdir            .
+    """
+
+    // One file per plot the real script renders.
+    stub:
+    """
+    for p in af3_vs_boltz filter_cascade metrics_vs_composite \\
+             combined_cohort_summary; do
+        : > orthogonal_\${p}.png
+    done
     """
 }

@@ -1,0 +1,69 @@
+# =============================================================================
+# Stub-run params — main.nf's NEGSTEER_ONLY entry workflow
+# =============================================================================
+# Setting negsteer_rehydrate_from routes main.nf's dispatcher to
+# NEGSTEER_ONLY instead of MAIN_PIPELINE. That workflow carries a second
+# copy of the Step 4 and Step 5 wiring, rehydrated from a published results
+# tree rather than derived, so it drifts from MAIN_PIPELINE the same way
+# resample_mpnn.nf does and is walked for the same reason.
+#
+# It reads the committed tree under tests/stub/source_run/, the same one
+# params_stub_resample.yml uses. outdir must differ from that tree, and the
+# workflow checks it.
+# =============================================================================
+
+project_name: "stub_run_negsteer_only"
+outdir: "./stub_results_negsteer_only"
+
+negsteer_rehydrate_from: "tests/stub/source_run"
+
+max_boltz2_parallel: 2
+
+receptor_chain: "A"
+effector_chain: "C"
+
+# ── Negative steering ─────────────────────────────────────────────────
+negsteer_mode: "mild"
+negsteer_max_mutations: 6
+negsteer_candidate_pool_size: 10
+negsteer_protected_set_source: "design_region_union"
+negsteer_n_designs: 2
+negsteer_num_seeds: 3
+negsteer_n_cycles: 1
+negsteer_diffusion_samples: 1
+negsteer_recycling_steps: 1
+negsteer_rmsd_threshold: 5.0
+negsteer_contact_cutoff: 4.5
+negsteer_no_kernels: true
+negsteer_boltz_constraints: false
+negsteer_postprocess_rmsd_threshold: 5.0
+negsteer_postprocess_metric_column: "steered_ra_eff_vs_truth"
+negsteer_postprocess_contact_cutoff: 5.0
+
+# Step 5 is the expensive half on a real run, and this flag is the way to
+# skip it. False here, so the stub run covers the whole chain.
+negsteer_only_skip_orthogonal: false
+
+# ── Negative controls ─────────────────────────────────────────────────
+run_negative_controls: true
+negsteer_controls_n_designs: 1
+controls_warning_ipsae_max: 0.5
+controls_warning_ra_eff_min: 5.0
+
+# ── Interface-restricted metrics ──────────────────────────────────────
+interface_plddt_trim_threshold: 50.0
+interface_intact_threshold: 5.0
+weighted_jaccard_pair_cutoff: 8.0
+
+# ── Orthogonal validation metrics ─────────────────────────────────────
+# See params_stub.yml for why these three are set rather than left to
+# site.conf. A UUID because the validator enforces that shape.
+af3_package_id: "00000000-0000-0000-0000-000000000000"
+af3_db_v3: "tests/stub/no_such_af3_db"
+af2_data_dir: "tests/stub/no_such_af2_db"
+
+af3_nomsa_seeds: [42, 123, 456]
+orthogonal_filter_sc_min: 0.55
+orthogonal_filter_bsa_min: 600
+orthogonal_filter_plddt_min: 0.75
+orthogonal_filter_af3_ra_max: 5.0

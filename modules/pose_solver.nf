@@ -64,6 +64,17 @@ process POSE_SOLVER_PREPARE {
             --receptor-chain ${receptor_chain} \\
             --effector-chain ${effector_chain}
     """
+
+    // Two single-residue PDBs carrying the declared chain IDs.  Nothing
+    // downstream reads coordinates under -stub-run, so one CA each is
+    // enough to make the files valid PDB rather than empty.
+    stub:
+    """
+    printf 'ATOM      1  CA  GLY ${receptor_chain}   1       0.000   0.000   0.000  1.00  0.00           C\\nEND\\n' \\
+        > receptor_pose.pdb
+    printf 'ATOM      1  CA  GLY ${effector_chain}   1      10.000   0.000   0.000  1.00  0.00           C\\nEND\\n' \\
+        > effector_pose.pdb
+    """
 }
 
 
@@ -137,6 +148,28 @@ process POSE_SOLVE {
             ${contig_arg} \\
             --output-prefix solved_pose
     """
+
+    // solved_pose_results.json carries the key set POSE_SOLVER_PLOTS reads.
+    // It is written in full here because the loss breakdown is the first
+    // thing anyone looks at after a real solve, so a stub that omits it
+    // hides which keys the plot script depends on.
+    stub:
+    """
+    printf 'ATOM      1  CA  GLY ${receptor_chain}   1       0.000   0.000   0.000  1.00  0.00           C\\n' \\
+        > solved_pose_posed.pdb
+    printf 'ATOM      2  CA  GLY ${effector_chain}   1       5.000   0.000   0.000  1.00  0.00           C\\nEND\\n' \\
+        >> solved_pose_posed.pdb
+
+    echo '{"pair_results": [], "all_pairs_satisfied": true, "final_loss": 0.0,' \\
+         '"n_contact_pairs": 0, "n_clash_pairs": 0,' \\
+         '"clash_binder_residues": [], "clash_target_residues": [],' \\
+         '"contig_design_region_input": null,' \\
+         "\\"clash_cutoff_A\\": ${clash_cutoff}, \\"contact_cutoff_A\\": ${contact_cutoff}," \\
+         '"contigs": {}}' > solved_pose_results.json
+
+    printf 'restart,loss\\n0,0.0\\n' > solved_pose_restart_losses.csv
+    : > solved_pose_heatmap.png
+    """
 }
 
 
@@ -173,6 +206,17 @@ process POSE_INTERFACE_METRICS {
             ${posed_pdb} \\
             --chains ${receptor_chain}:${effector_chain} \\
             --json-out interface_metrics.json
+    """
+
+    // The four panels of pose_interface_dashboard.png read bsa,
+    // gap_index, the clash histogram and the H-bond list, so the stub
+    // names all four rather than writing an empty object.
+    stub:
+    """
+    echo '{"bsa": 0.0, "gap_index": 0.0, "n_ca_contacts": 0, "n_heavy_contacts": 0,' \\
+         '"clashes": {"2.0": 0, "2.5": 0, "3.0": 0, "3.5": 0},' \\
+         '"interface_residues": {"receptor": [], "effector": []},' \\
+         '"hbonds": []}' > interface_metrics.json
     """
 }
 
@@ -220,6 +264,17 @@ process POSE_SOLVER_PLOTS {
             --posed-pdb ${posed_pdb} \\
             --receptor-chain ${receptor_chain} \\
             --effector-chain ${effector_chain}
+    """
+
+    // One file per plot the real script renders.  The glob would be
+    // satisfied by a single file, but naming all five means a plot
+    // dropped from the script shows up here as a missing name.
+    stub:
+    """
+    for p in loss_breakdown pair_distances interface_dashboard \\
+             restart_loss_curve contig_comparison; do
+        : > pose_\${p}.png
+    done
     """
 }
 
@@ -270,5 +325,25 @@ process BUILD_CONTIGS {
             --contigs "${user_contigs}" \\
             --rec-trim-mapping ${rec_trim_mapping} \\
             --eff-trim-mapping ${eff_trim_mapping}
+    """
+
+    // updated_params.json is parsed in Groovy by main.nf, which splits
+    // receptor_seq, effector_seq and receptor_start_pdb into three value
+    // channels.  It is the Branch A counterpart of EXTRACT_SEQUENCES's
+    // sequences.json and must carry the same three keys.
+    //
+    // updated_contigs.txt echoes the user string.  The real script
+    // rewrites bare chain letters and applies renumbering offsets, which
+    // the stub cannot do, but the user string is already a valid contig
+    // spec and every downstream consumer treats it as opaque.
+    stub:
+    """
+    printf '%s\\n' "${user_contigs}" > updated_contigs.txt
+
+    echo '{"receptor_seq": "GLKQKIVIKVAMEGNNC", "effector_seq": "MRFSTLLAIFAALS",' \\
+         "\\"contigs\\": \\"${user_contigs}\\", \\"receptor_start_pdb\\": 1}" \\
+         > updated_params.json
+
+    cp ${complex_pdb} rfdiffusion_input.pdb
     """
 }

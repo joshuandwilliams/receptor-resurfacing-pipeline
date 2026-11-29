@@ -67,4 +67,23 @@ process NEGSTEER_INTERFACE_METRICS {
     head -1 cross_sequence_summary_with_interface_metrics.csv
     echo "(row count: \$(tail -n +2 cross_sequence_summary_with_interface_metrics.csv | wc -l))"
     """
+
+    // Append the four DockQ columns to the incoming rows rather than
+    // writing a fresh table.  EXTRACT_SURVIVOR_MANIFEST reads this CSV
+    // to decide which sequences get orthogonal metrics, so the row count
+    // has to stay tied to the cross-sequence table.  A stub that emitted
+    // a fixed number of rows would make the survivor fan-out look right
+    // whatever arrived.
+    //
+    // dockq_failures carries a reason, matching the real contract that a
+    // row whose metric cannot be computed is flagged, not dropped.
+    stub:
+    """
+    head -1 ${cross_sequence_summary_csv} \\
+        | sed 's/\$/,irmsd,fnat,dockq,dockq_failures/' \\
+        > cross_sequence_summary_with_interface_metrics.csv
+    tail -n +2 ${cross_sequence_summary_csv} \\
+        | sed 's/\$/,,,,stub_run/' \\
+        >> cross_sequence_summary_with_interface_metrics.csv
+    """
 }

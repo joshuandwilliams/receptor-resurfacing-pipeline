@@ -1,0 +1,31 @@
+{
+  "_comment": [
+    "Stub fixture for tests/stub/params_stub_resample.yml. Stands in for the",
+    "batch metrics file a real run publishes, trimmed to the one design_0",
+    "record resample_mpnn.nf reads.",
+    "The field set is the one derive_design_region.py and",
+    "derive_true_interface.py require. Both raise when",
+    "per_design_design_residues, receptor_position_order or",
+    "receptor_contact_residues is absent or empty, and the contact residues",
+    "are a subset of the design region, as they are on a real resurfacing",
+    "design."
+  ],
+  "designs": [
+    {
+      "design": "design_0",
+      "passes_filter": true,
+      "receptor_position_order": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "per_design_design_residues": [3, 4, 5, 6],
+      "receptor_contact_residues": [4, 5],
+      "effector_contact_residues": [1, 2],
+      "n_contact_pairs": 2,
+      "frac_contacts_in_design": 1.0,
+      "motif_rmsd": 0.0,
+      "contact_pairs": [[4, 1], [5, 2]]
+    }
+  ],
+  "fixed_residues": [],
+  "hotspot_residues": [],
+  "rfdiff_contact_cutoff": 8.0,
+  "min_hotspot_frac": 0.0
+}

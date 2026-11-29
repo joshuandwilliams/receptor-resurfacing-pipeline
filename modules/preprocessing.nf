@@ -92,6 +92,19 @@ PYEOF
     singularity exec --bind \${PWD}:\${PWD} ${params.rfdiff_container} \
         python extract_seqs.py
     """
+
+    // main.nf and resample_mpnn.nf parse this JSON in Groovy and split
+    // receptor_seq, effector_seq and receptor_start_pdb into three value
+    // channels, so the stub has to emit all three keys with usable types.
+    // The rest of the key set is written for shape fidelity.
+    stub:
+    """
+    echo '{"receptor_seq": "GLKQKIVIKVAMEGNNC", "effector_seq": "MRFSTLLAIFAALS",' \\
+         '"receptor_len": 17, "effector_len": 14,' \\
+         '"receptor_resnums": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17],' \\
+         '"effector_resnums": [1,2,3,4,5,6,7,8,9,10,11,12,13,14],' \\
+         '"receptor_start_pdb": 1}' > sequences.json
+    """
 }
 
 
@@ -135,6 +148,15 @@ process RESOLVE_CONTIGS {
             --pdb ${pdb_file} \\
             --output processed_contigs.txt
     """
+
+    // Echo the raw string back.  Resolution rewrites bare chain letters
+    // into explicit residue ranges, which the stub cannot do without the
+    // PDB, but the raw string is already a valid contig spec and the
+    // downstream consumers read this file as an opaque value channel.
+    stub:
+    """
+    printf '%s\\n' "${raw_contigs}" > processed_contigs.txt
+    """
 }
 
 
@@ -156,6 +178,14 @@ process WRITE_DUMMY_MAPPING {
     path "${label}_trim_mapping.json", emit: mapping
 
     script:
+    """
+    printf '{}' > ${label}_trim_mapping.json
+    """
+
+    // Identical to the real script.  This process needs no container, so
+    // the stub exists only so -stub-run covers every process rather than
+    // silently falling back to a real script for one of them.
+    stub:
     """
     printf '{}' > ${label}_trim_mapping.json
     """

@@ -87,6 +87,14 @@ process AF3_SETUP_DB {
 
     touch af3_db_ready.flag
     """
+
+    // Only the sentinel.  The real script builds a symlink farm under
+    // $HOME, and a stub run must not write outside its work directory.
+    // The db_dir output is a val, so it needs nothing from the script.
+    stub:
+    """
+    touch af3_db_ready.flag
+    """
 }
 
 
@@ -226,6 +234,29 @@ PYEOF
     echo "AF3 output files for ${seq_name}:"
     find output -type f | head -30 || true
     """
+
+    // output/ and input.json are the two outputs AF3_PARSE_OUTPUT
+    // consumes; the ground-truth PDB is the staged input re-emitted, so
+    // it needs no help.  The directory carries one mmCIF per seed
+    // because the parser walks seed x diffusion-sample predictions, and
+    // an empty directory would hide a change to that layout.
+    stub:
+    def seeds = params.af3_nomsa_seeds.collect { it.toString() }.join(" ")
+    """
+    mkdir -p output
+    for s in ${seeds}; do
+        mkdir -p output/seed-\${s}_sample-0
+        printf 'data_stub\\n_entry.id ${seq_name}_seed\${s}\\n' \\
+            > output/seed-\${s}_sample-0/model.cif
+        printf '{"iptm": 0.5, "ptm": 0.5}\\n' \\
+            > output/seed-\${s}_sample-0/summary_confidences.json
+    done
+
+    printf '{"name": "${seq_name}", "dialect": "alphafold3", "version": 1,' \\
+        > input.json
+    printf ' "modelSeeds": [${params.af3_nomsa_seeds.join(", ")}], "sequences": []}\\n' \\
+        >> input.json
+    """
 }
 
 
@@ -280,5 +311,20 @@ process AF3_PARSE_OUTPUT {
             --effector-chain ${params.rfdiff_output_effector_chain} \\
             --ra-eff-threshold ${params.orthogonal_filter_af3_ra_max} \\
             --output-csv af3_nomsa_summary.csv
+    """
+
+    // The eight columns parse_af3_output.py writes, keyed by seq_name.
+    // merge_orthogonal_metrics.py joins on that column and pulls the
+    // other seven across by name, so a renamed column here would show
+    // up as blank AF3 cells in the final CSV rather than as an error.
+    stub:
+    """
+    {
+        printf 'seq_name,af3_nomsa_best_ra_eff,af3_nomsa_mean_ra_eff,'
+        printf 'af3_nomsa_best_iptm,af3_nomsa_mean_iptm,'
+        printf 'af3_nomsa_n_correct_interface,af3_nomsa_total_predictions,'
+        printf 'af3_nomsa_failures\\n'
+        printf '${seq_name},1.0,1.0,0.5,0.5,1,1,\\n'
+    } > af3_nomsa_summary.csv
     """
 }

@@ -1026,13 +1026,21 @@ workflow MAIN_PIPELINE {
     //
     //            Cohort plots also need input_design_region.txt (for
     //            mutation-impact shading) — emitted by
-    //            DERIVE_INPUT_INDICES in step 3.
-    NEGSTEER_PLOTS(
-        NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
-        per_sequence_workdirs_ch,
-        DERIVE_INPUT_INDICES.out.design_region.first(),
-        Channel.value(file("${projectDir}/bin/negsteer_plots.py"))
-    )
+    //            DERIVE_INPUT_INDICES in step 3.  That process only runs
+    //            when controls are enabled, so the cohort plots are
+    //            gated on the same flag.  Without the gate, a run with
+    //            run_negative_controls false aborted here on an
+    //            undefined DERIVE_INPUT_INDICES.out, which is the path
+    //            params_example.yml tells test harnesses to take.
+    //            NEGSTEER_ONLY already gates this call the same way.
+    if (params.run_negative_controls) {
+        NEGSTEER_PLOTS(
+            NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
+            per_sequence_workdirs_ch,
+            DERIVE_INPUT_INDICES.out.design_region.first(),
+            Channel.value(file("${projectDir}/bin/negsteer_plots.py"))
+        )
+    }
     NEGSTEER_WITHIN_SEQUENCE_PLOTS(
         NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
         per_sequence_workdirs_ch,

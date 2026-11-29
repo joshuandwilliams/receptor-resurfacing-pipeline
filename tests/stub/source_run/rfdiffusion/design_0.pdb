@@ -1,0 +1,16 @@
+REMARK   1 Stub fixture for tests/stub/params_stub_resample.yml.
+REMARK   1 Stands in for an unsplit RFDiffusion design, negsteer's ground truth.
+REMARK   1 Under -stub-run every process substitutes its stub block, so no
+REMARK   1 stage reads these coordinates. The file exists because
+REMARK   1 resample_mpnn.nf globs for it with checkIfExists.
+ATOM      1  CA  GLY A   1       3.800   0.000   0.000  1.00  0.00           C
+ATOM      2  CA  GLY A   2       7.600   0.000   0.000  1.00  0.00           C
+ATOM      3  CA  GLY A   3      11.400   0.000   0.000  1.00  0.00           C
+ATOM      4  CA  GLY A   4      15.200   0.000   0.000  1.00  0.00           C
+TER       5      GLY A   4
+ATOM      6  CA  GLY B   1      15.800   0.000   0.000  1.00  0.00           C
+ATOM      7  CA  GLY B   2      19.600   0.000   0.000  1.00  0.00           C
+ATOM      8  CA  GLY B   3      23.400   0.000   0.000  1.00  0.00           C
+ATOM      9  CA  GLY B   4      27.200   0.000   0.000  1.00  0.00           C
+TER      10      GLY B   4
+END

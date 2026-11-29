@@ -86,6 +86,18 @@ process ROSETTA_SC {
 
     echo "InterfaceAnalyzer completed for ${design_pdb.baseName}"
     """
+
+    // Rosetta's score_only format, which rosetta_filter_collect.py parses
+    // by taking the first SCORE: line as the header and the rest as rows.
+    // The sc_value is above every threshold the pipeline ships so the
+    // stub run reaches ProteinMPNN rather than filtering everything out.
+    stub:
+    """
+    {
+        printf 'SCORE: total_score sc_value dG_separated dSASA_int description\\n'
+        printf 'SCORE: -100.000 0.9000 -25.000 1200.000 ${design_pdb.baseName}\\n'
+    } > interface_scores_${design_pdb.baseName}.sc
+    """
 }
 
 
@@ -132,6 +144,34 @@ process ROSETTA_FILTER {
             --pdb-dir . \\
             --sc-threshold ${sc_threshold}
     """
+
+    // Every staged PDB passes.  The design stems carry through to
+    // MPNN_FIXED_POSITIONS and from there to the MPNN output directory
+    // names, which the three-way join in main.nf step 4d keys on.
+    stub:
+    """
+    mkdir -p passing
+    : > rosetta_passing_designs.txt
+
+    {
+        printf '{"sc_threshold": ${sc_threshold}, "designs": ['
+        sep=""
+        for pdb in *.pdb; do
+            stem=\$(basename "\$pdb" .pdb)
+            printf '%s{"design": "%s", "sc_value": 0.9, "dG_separated": -25.0,' \\
+                "\$sep" "\$stem"
+            printf ' "dSASA_int": 1200.0, "passes_filter": true}'
+            sep=","
+            cp "\$pdb" "passing/\$pdb"
+            printf '%s\\n' "\$pdb" >> rosetta_passing_designs.txt
+        done
+        printf ']}\\n'
+    } > rosetta_filter_metrics.json
+
+    N=\$(wc -l < rosetta_passing_designs.txt | tr -d ' ')
+    printf '{"n_designs": %s, "n_passing": %s, "n_failing": 0}\\n' "\$N" "\$N" \\
+        > rosetta_filter_summary.json
+    """
 }
 
 
@@ -163,5 +203,12 @@ process ROSETTA_FILTER_PLOTS {
         ${params.rosetta_container} \\
         python ${plots_script} \\
             --metrics ${metrics}
+    """
+
+    // One file per plot the real script renders.
+    stub:
+    """
+    : > rosetta_sc_distribution.png
+    : > rosetta_dg_separated_distribution.png
     """
 }
