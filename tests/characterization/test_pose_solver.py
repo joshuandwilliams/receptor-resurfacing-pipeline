@@ -534,36 +534,61 @@ def test_read_ca_skips_other_atoms_and_unparsable_coordinates(tmp_path):
 
 
 @pytest.mark.logic
-def test_read_heavy_leaves_an_empty_entry_for_an_unparsable_atom(tmp_path):
-    """Today's behaviour for a garbled coordinate, pinned deliberately.
-
-    The residue key is created before the floats are parsed, so a residue whose
-    only atom fails to parse still appears, holding a zero-length array of the
-    wrong rank: shape (0,) rather than (0, 3). The companion xfail below states
-    the intent. Nothing in the pipeline reads a malformed PDB today, so this is
-    recorded rather than fixed.
+def test_read_heavy_no_longer_leaves_an_empty_entry_for_an_unparsable_atom(
+        tmp_path):
+    """Changed behaviour. The residue key used to be created before the floats
+    were parsed, so residues 8 and 9 appeared holding an array of shape (0,)
+    rather than (0, 3). Only residue 7 survives now, and every value that is
+    present has shape (n_atoms, 3).
     """
     pdb = _garbled_pdb(tmp_path / "garbled.pdb")
     heavy = ps.read_heavy(pdb, "A")
-    assert sorted(heavy) == [7, 8, 9]
+    assert sorted(heavy) == [7]
     assert heavy[7].shape == (2, 3)
-    assert heavy[8].shape == (0,)
     side = ps.read_sidechain_heavy(pdb, "A")
-    assert sorted(side) == [7, 9]
-    assert side[9].shape == (0,)
+    assert sorted(side) == [7]
+    assert side[7].shape == (1, 3)
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "A residue whose every atom has an unparsable coordinate should be absent "
-    "from the heavy-atom dictionaries rather than present with a zero-length "
-    "array. analyse_contacts indexes each value as bc[:, None, :], which an "
-    "array of shape (0,) cannot support. Not fixed here because this is a "
-    "characterization-only branch and no pipeline stage feeds a garbled PDB."))
 def test_read_heavy_should_drop_a_residue_with_no_parsable_atom(tmp_path):
+    """`analyse_contacts` indexes each value as `bc[:, None, :]`, which an
+    array of shape (0,) cannot support, so a residue with nothing to index
+    must be absent rather than empty."""
     pdb = _garbled_pdb(tmp_path / "garbled.pdb")
     assert sorted(ps.read_heavy(pdb, "A")) == [7]
     assert sorted(ps.read_sidechain_heavy(pdb, "A")) == [7]
+
+
+@pytest.mark.logic
+def test_a_residue_keeps_the_atoms_that_did_parse(tmp_path):
+    """Residue 7 carries a good CA and a garbled CB, so it stays with one
+    atom. Dropping the whole residue would lose a coordinate that is there,
+    and keeping the garbled atom would invent one that is not."""
+    pdb = tmp_path / "half_garbled.pdb"
+    bad_cb_on_7 = _BAD_CB.replace("A   9", "A   7")
+    pdb.write_text("\n".join([_GOOD_CA, bad_cb_on_7, "END"]) + "\n")
+    heavy = ps.read_heavy(pdb, "A")
+    assert sorted(heavy) == [7]
+    assert heavy[7] == pytest.approx(np.array([[1.0, 2.0, 3.0]]))
+    assert ps.read_sidechain_heavy(pdb, "A") == {}
+
+
+@pytest.mark.logic
+def test_analyse_contacts_survives_a_chain_with_a_garbled_residue(tmp_path):
+    """The reason the empty entry mattered. A garbled residue used to reach
+    `bc[:, None, :]` with shape (0,) and raise IndexError, so one mangled
+    coordinate column took the whole contact map down."""
+    pdb = tmp_path / "pair.pdb"
+    target = ("ATOM      5  CA  ALA B  20       1.000   2.000   4.000"
+              "  1.00  0.00           C")
+    pdb.write_text("\n".join([_GOOD_CA, _GOOD_CB, _BAD_CA, target, "END"])
+                   + "\n")
+    contacts = ps.analyse_contacts(ps.read_heavy(pdb, "A"),
+                                   ps.read_heavy(pdb, "B"),
+                                   np.eye(3), np.zeros(3), contact_cutoff=5.0)
+    assert list(contacts) == [(7, 20)]
+    assert contacts[(7, 20)] == pytest.approx(1.0)
 
 
 # ── Posed-PDB writing ────────────────────────────────────────────────

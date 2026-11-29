@@ -118,6 +118,14 @@ def read_ca(pdb: Path, chain: str) -> dict[int, np.ndarray]:
 
 
 def read_heavy(pdb: Path, chain: str) -> dict[int, np.ndarray]:
+    """Heavy atoms grouped by residue number.
+
+    A residue enters the dictionary only once one of its atoms has parsed, so
+    every value has shape (n_atoms, 3) with n_atoms >= 1.  Creating the key
+    before parsing left a residue whose every atom was garbled holding an
+    array of shape (0,), which `analyse_contacts` cannot index as
+    `bc[:, None, :]`.
+    """
     data: dict[int, list] = {}
     with open(pdb) as f:
         for line in f:
@@ -131,16 +139,21 @@ def read_heavy(pdb: Path, chain: str) -> dict[int, np.ndarray]:
                 continue
             try:
                 rn = int(line[22:26])
-                data.setdefault(rn, []).append([float(line[30:38]),
-                                                float(line[38:46]),
-                                                float(line[46:54])])
+                xyz = [float(line[30:38]),
+                       float(line[38:46]),
+                       float(line[46:54])]
             except ValueError:
-                pass
+                continue
+            data.setdefault(rn, []).append(xyz)
     return {rn: np.array(v) for rn, v in data.items()}
 
 
 def read_sidechain_heavy(pdb: Path, chain: str) -> dict[int, np.ndarray]:
-    """Read sidechain heavy atoms only (excludes backbone N, CA, C, O, OXT)."""
+    """Read sidechain heavy atoms only (excludes backbone N, CA, C, O, OXT).
+
+    Same contract as `read_heavy`: a residue whose every sidechain atom has an
+    unparsable coordinate is absent rather than present with an empty array.
+    """
     data: dict[int, list] = {}
     with open(pdb) as f:
         for line in f:
@@ -156,11 +169,12 @@ def read_sidechain_heavy(pdb: Path, chain: str) -> dict[int, np.ndarray]:
                 continue
             try:
                 rn = int(line[22:26])
-                data.setdefault(rn, []).append([float(line[30:38]),
-                                                float(line[38:46]),
-                                                float(line[46:54])])
+                xyz = [float(line[30:38]),
+                       float(line[38:46]),
+                       float(line[46:54])]
             except ValueError:
-                pass
+                continue
+            data.setdefault(rn, []).append(xyz)
     return {rn: np.array(v) for rn, v in data.items()}
 
 

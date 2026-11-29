@@ -412,25 +412,36 @@ def _set_contact_xticks(ax_heat, data, max_n_res, global_design_residues, fixed_
 
 def _draw_effector_freq_bar(ax_eff, eff_data):
     """Render the effector-residue contact-frequency bar chart below
-    the contact map."""
+    the contact map.
+
+    Leaves the axis untouched when there is nothing to draw, which is
+    `None` from `_build_effector_freq` and also a range of length zero.
+    A zero-length range used to reach the tick code, which appends the
+    endpoint tick as index -1 and then labelled `range[-1]` on an empty
+    list.
+    """
     if eff_data is None:
         return
     eff_range = eff_data["range"]
     eff_freq = eff_data["freq"]
     n_eff = eff_data["n_eff"]
+    if n_eff == 0 or len(eff_freq) == 0:
+        return
     ax_eff.bar(range(n_eff), eff_freq, width=1.0,
                color=COLOUR_SUMMARY, edgecolor="none", alpha=0.8)
     ax_eff.set_xlim(-0.5, n_eff - 0.5)
-    max_freq = max(eff_freq) if len(eff_freq) > 0 else 1.0
-    ax_eff.set_ylim(0, max(1.05, max_freq * 1.1))
+    ax_eff.set_ylim(0, max(1.05, max(eff_freq) * 1.1))
     tick_step = max(1, max(5, round(n_eff / 15 / 5) * 5))
     xticks = list(range(0, n_eff, tick_step))
     last_idx = n_eff - 1
     if last_idx not in xticks:
-        if not xticks or (last_idx - xticks[-1]) >= tick_step:
-            xticks.append(last_idx)
-        else:
-            xticks[-1] = last_idx
+        # The endpoint replaces the last evenly spaced tick rather than
+        # being appended beside it.  `xticks` always holds index 0 and
+        # its last entry is within `tick_step` of the end, so appending
+        # would double a label up against its neighbour.  The appending
+        # branch this replaces could only ever run for n_eff == 0, which
+        # now returns above with an index of -1 unlabelled.
+        xticks[-1] = last_idx
     ax_eff.set_xticks(xticks)
     ax_eff.set_xticklabels([str(eff_range[i]) for i in xticks], fontsize=7)
     ax_eff.set_xlabel("Effector residue", fontsize=9)

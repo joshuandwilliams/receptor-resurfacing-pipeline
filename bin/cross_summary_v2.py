@@ -42,14 +42,35 @@ _SEQ_NAME_RE = re.compile(r"^[A-Za-z0-9_.+\-]+$")
 def _parse_passing_summary_arg(
     arg: str, seq_name_mode: str
 ) -> Tuple[str, Path]:
-    """Parse a --passing-summary argument into (seq_name, path)."""
+    """Parse a --passing-summary argument into (seq_name, path).
+
+    Raises ValueError when either half is empty.  An empty path becomes
+    Path('.'), which reads as an unreadable file and is published as an
+    untiered row, and an empty name gives the cohort a row no plot or
+    triage list can index.  Both are malformed input rather than a
+    sequence that failed, so main() reports them and exits 2.
+    """
     if "=" in arg:
         name, path_str = arg.split("=", 1)
+        if not name or not path_str:
+            raise ValueError(
+                f"malformed --passing-summary argument {arg!r}: expected "
+                "NAME=PATH with both halves non-empty"
+            )
         return name, Path(path_str)
+    if not arg:
+        raise ValueError(
+            "empty --passing-summary argument: expected [NAME=]PATH"
+        )
     path = Path(arg)
-    if seq_name_mode == "grandparent":
-        return path.parent.parent.name, path
-    return path.parent.name, path
+    name = (path.parent.parent.name if seq_name_mode == "grandparent"
+            else path.parent.name)
+    if not name:
+        raise ValueError(
+            f"cannot derive a sequence name from {arg!r} in "
+            f"{seq_name_mode} mode: pass NAME=PATH instead"
+        )
+    return name, path
 
 
 def main() -> int:
@@ -99,7 +120,7 @@ def main() -> int:
             explicit_pairs.append(
                 _parse_passing_summary_arg(raw, args.seq_name_mode)
             )
-        except ValueError as e:  # pragma: no cover - _parse_passing_summary_arg cannot raise ValueError; defect 6 in docs/known_defects.md
+        except ValueError as e:
             print(f"ERROR: {e}", file=sys.stderr)
             return 2
 

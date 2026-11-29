@@ -274,15 +274,26 @@ def main() -> int:
         raise RuntimeError("scrambled composition diverged from original")
 
     # Sanity: polyA must change at least one position when the design
-    # region is non-empty.  If every design-region position was already
-    # G, the substitution is a no-op — flag that loudly because it
-    # means the design region is degenerate and the polyA control
-    # carries no signal.
+    # region is non-empty.  The substitution is a no-op when every
+    # design-region position already holds what polyA would leave there,
+    # which is native G under the carve-out and A everywhere else.  Flag
+    # that loudly, naming the residues actually found, because it means
+    # the design region is degenerate and the control carries no signal.
     if polyA_seq == receptor_seq and design_region_idx_1b:
+        found = sorted({
+            receptor_seq[i - 1]
+            for i in design_region_idx_1b
+            if 1 <= i <= len(receptor_seq)
+        })
+        detail = (
+            "every design-region position already holds the residue polyA "
+            f"would leave there (found: {', '.join(found)})"
+        ) if found else (
+            "no design-region position falls inside the receptor chain"
+        )
         print(
-            "WARNING: polyA control is identical to source receptor — "
-            "every design-region position is already glycine.  Control "
-            "carries no signal for this design.",
+            f"WARNING: polyA control is identical to source receptor — "
+            f"{detail}.  Control carries no signal for this design.",
             file=sys.stderr,
         )
 

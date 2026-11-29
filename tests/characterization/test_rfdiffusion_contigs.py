@@ -169,13 +169,14 @@ def test_a_nested_output_path_is_honoured(monkeypatch, tmp_path):
     assert not (tmp_path / "processed_contigs.txt").exists()
 
 
-# ── Defects pinned ───────────────────────────────────────────────────
+# ── The bare de novo length ──────────────────────────────────────────
 
 @pytest.mark.logic
 def test_a_bare_de_novo_number_raises_rather_than_expanding(monkeypatch, tmp_path):
-    """Today's behaviour, pinned. The module docstring advertises `"5" ->
-    "5-5"`, but a block with no chain-prefixed fixed segment has no chain to
-    resolve against and the parse raises ValueError instead."""
+    """A block has to name a chain, so a block holding only a number is
+    refused. The module docstring advertised `"5" -> "5-5"` as a block, which
+    never worked, and the claim is now written as the in-block shorthand the
+    test below asserts."""
     pdb = _pdb(tmp_path)
     with pytest.raises(ValueError) as exc:
         _run(monkeypatch, pdb, "5", tmp_path / "processed.txt")
@@ -183,43 +184,61 @@ def test_a_bare_de_novo_number_raises_rather_than_expanding(monkeypatch, tmp_pat
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Defect: the module docstring advertises the shorthand '5' -> '5-5' for "
-    "a bare de novo length, but a block holding only a bare number raises "
-    "ValueError because it carries no chain to resolve against. Not fixed "
-    "here because bin/ is unchanged under a characterization pass; the fix "
-    "is either to expand a chainless numeric block or to drop the claim "
-    "from the docstring."))
 def test_a_bare_de_novo_number_should_expand_to_a_single_length(monkeypatch,
                                                                 tmp_path):
-    pdb = _pdb(tmp_path)
-    out = _run(monkeypatch, pdb, "5", tmp_path / "processed.txt")
-    assert out.read_text() == "5-5"
-
-
-@pytest.mark.logic
-def test_a_single_residue_shorthand_outside_the_pdb_is_remapped_to_the_first(
-        monkeypatch, tmp_path):
-    """Today's behaviour, pinned. The docstring advertises `"A403" ->
-    "A403-403"`, and the expansion does happen, but the remap then runs: 403
-    is not in a chain numbered 1..20, so it collapses onto the chain's first
-    residue and the contig silently names a different residue from the one
-    asked for."""
+    """"A1-10/5" asks for the first ten residues of chain A and then exactly
+    five de novo ones, so the written contig is "A1-10/5-5". RFDiffusion reads
+    only min-max, so an unexpanded "5" would not reach it as a length."""
     pdb = _pdb(tmp_path, receptor_start=1, n_receptor=20)
-    out = _run(monkeypatch, pdb, "A403", tmp_path / "processed.txt")
-    assert out.read_text() == "A1-1"
+    out = _run(monkeypatch, pdb, "A1-10/5", tmp_path / "processed.txt")
+    assert out.read_text() == "A1-10/5-5"
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(strict=False, reason=(
-    "Defect: a fixed residue absent from the PDB is remapped onto the "
-    "chain's first residue instead of being reported, so a typo in a contig "
-    "silently keeps the wrong residue. Not fixed here because bin/ is "
-    "unchanged under a characterization pass; the fix belongs in "
-    "contig_utils.remap_segments_to_pdb, which should refuse a fixed "
-    "residue number it cannot find."))
+def test_the_shorthand_expands_between_two_fixed_segments_too(monkeypatch,
+                                                              tmp_path):
+    """The same shorthand in the position the campaign uses it, a de novo
+    stretch between two retained anchors."""
+    pdb = _pdb(tmp_path, receptor_start=1, n_receptor=20)
+    out = _run(monkeypatch, pdb, "A1-5/4/A10-20", tmp_path / "processed.txt")
+    assert out.read_text() == "A1-5/4-4/A10-20"
+
+
+# ── A fixed residue the chain does not have ──────────────────────────
+
+@pytest.mark.logic
+def test_a_single_residue_shorthand_outside_the_pdb_is_no_longer_remapped(
+        monkeypatch, tmp_path):
+    """Changed behaviour. "A403" expanded to "A403-403" and the remap then
+    collapsed it onto the chain's first residue, writing "A1-1", so a typo
+    kept a residue nobody asked for. Chain A holds 20 residues, so 403 is
+    neither a residue in it nor a position in it, and it is refused."""
+    pdb = _pdb(tmp_path, receptor_start=1, n_receptor=20)
+    with pytest.raises(ValueError) as exc:
+        _run(monkeypatch, pdb, "A403", tmp_path / "processed.txt")
+    assert "A403" in str(exc.value)
+    assert not (tmp_path / "processed.txt").exists()
+
+
+@pytest.mark.logic
 def test_a_fixed_residue_absent_from_the_pdb_should_be_refused(monkeypatch,
                                                                tmp_path):
+    """The message has to name the segment and the chain's real extent,
+    because RFDiffusion's own failure for this names neither."""
     pdb = _pdb(tmp_path, receptor_start=1, n_receptor=20)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as exc:
         _run(monkeypatch, pdb, "A403", tmp_path / "processed.txt")
+    assert "20 residues" in str(exc.value)
+    assert "1-20" in str(exc.value)
+
+
+@pytest.mark.logic
+def test_a_contig_written_against_one_based_positions_still_remaps(monkeypatch,
+                                                                   tmp_path):
+    """The reading the refusal must not break. Chain A is numbered 101..120,
+    and "A1-5/10-10/A16-20" names positions in it rather than residues, so it
+    resolves to "A101-105/10-10/A116-120"."""
+    pdb = _pdb(tmp_path, receptor_start=101, n_receptor=20)
+    out = _run(monkeypatch, pdb, "A1-5/10-10/A16-20",
+               tmp_path / "processed.txt")
+    assert out.read_text() == "A101-105/10-10/A116-120"

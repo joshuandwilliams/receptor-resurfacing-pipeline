@@ -367,6 +367,31 @@ def test_a_chain_break_marker_survives_remapping(tmp_path):
 
 
 @pytest.mark.logic
+def test_a_fixed_number_outside_the_chain_is_refused_rather_than_walked(
+        tmp_path):
+    """Chain A holds 20 residues, so 403 is neither a residue in it nor a
+    position in it. The walk used to read it as position 403, clamp it to the
+    chain's first residue and keep residue 1 instead."""
+    pdb = _pdb(tmp_path, {"A": (1, 20)})
+    with pytest.raises(ValueError) as exc:
+        cu.remap_segments_to_pdb([("fixed", "A", 403, 403)], "A", pdb)
+    assert "A403" in str(exc.value)
+    assert "20 residues" in str(exc.value)
+
+
+@pytest.mark.logic
+def test_a_fixed_range_running_past_the_end_of_the_chain_is_refused(tmp_path):
+    """Positions 1..40 of a 30-residue chain do not exist either, so the
+    whole range is named rather than the walk running off the end of the
+    sorted residue list."""
+    pdb = _pdb(tmp_path, {"A": (101, 130)})
+    with pytest.raises(ValueError) as exc:
+        cu.remap_segments_to_pdb([("fixed", "A", 1, 40)], "A", pdb)
+    assert "A1-40" in str(exc.value)
+    assert "101-130" in str(exc.value)
+
+
+@pytest.mark.logic
 def test_a_contig_naming_an_absent_chain_exits_with_the_reason(tmp_path):
     """RFDiffusion's own failure for this does not mention the contig, so the
     message here has to name the chain and the segments that referenced it."""

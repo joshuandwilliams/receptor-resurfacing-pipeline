@@ -376,17 +376,9 @@ def test_an_unreadable_npz_gives_none_rather_than_raising(tmp_path):
 
 
 @pytest.mark.logic
-@pytest.mark.xfail(
-    strict=False,
-    reason="Defect: the except clause lists (OSError, ValueError, KeyError, "
-           "ImportError), and numpy raises EOFError on a zero-byte file.  A "
-           "truncated plddt npz is what a killed GPU job leaves, and it is "
-           "the case the fallback exists for, so avg_plddt should return None "
-           "rather than raise.  Not fixed here because widening the except "
-           "clause changes what every caller of avg_plddt sees on a corrupt "
-           "run, which is a behaviour change rather than a test change.",
-)
 def test_a_truncated_npz_should_give_none_rather_than_raising(tmp_path):
+    """A zero-byte plddt npz is what a killed GPU job leaves behind, and it is
+    the case the fallback exists for, so the mean is None."""
     cj = tmp_path / "confidence_input_model_0.json"
     _write_conf_json(cj, {"ptm": 0.5})
     truncated = tmp_path / "plddt_input_model_0.npz"
@@ -395,15 +387,17 @@ def test_a_truncated_npz_should_give_none_rather_than_raising(tmp_path):
 
 
 @pytest.mark.logic
-def test_a_truncated_npz_raises_today(tmp_path):
-    """Today's behaviour, pinned beside the xfail above so the change is
-    visible when the except clause is widened."""
+def test_a_truncated_npz_no_longer_raises(tmp_path):
+    """Changed behaviour.  A zero-byte npz used to let numpy's EOFError escape
+    `avg_plddt`, because the except clause did not list it.  EOFError now
+    joins the caught group, so no exception reaches the caller."""
     cj = tmp_path / "confidence_input_model_0.json"
     _write_conf_json(cj, {"ptm": 0.5})
     truncated = tmp_path / "plddt_input_model_0.npz"
     truncated.write_bytes(b"")
-    with pytest.raises(EOFError):
-        _ = bc.BoltzConfidenceMetrics(cj, truncated).avg_plddt
+    m = bc.BoltzConfidenceMetrics(cj, truncated)
+    assert m.avg_plddt is None
+    assert m.ptm == 0.5
 
 
 @pytest.mark.logic
