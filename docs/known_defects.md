@@ -735,7 +735,7 @@ run serially so the launcher race could not recur) gave:
 | 25379476 | `rosetta_filtering` | COMPLETED | 00:03:19 |
 | 25379477 | `proteinmpnn` | COMPLETED | 00:05:04 |
 | 25379478 | `negative_steering` | FAILED | 00:00:19 |
-| 25379479 | `orthogonal_metrics` | deadlocked, cancelled | 00:14:33+ |
+| 25379479 | `orthogonal_metrics` | RUNNING, DAG deadlocked | 00:21:05 and counting |
 
 So two completed, two failed in about 20 seconds, and one sat in a DAG
 deadlock. None of these is in the numbered list above, because none of them is
