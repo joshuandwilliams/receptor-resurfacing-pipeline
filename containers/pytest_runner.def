@@ -1,65 +1,99 @@
 # =============================================================================
-# pytest_runner.def — build the Apptainer image from the test Docker image.
+# pytest_runner.def — the Python test image, built from this file alone.
 #
-# There is nothing to install here. containers/Dockerfile.test decides the
-# contents and verifies them at build time. This file converts that image and
-# sets the runtime environment. %post is deliberately almost empty, because
-# anything added here would be a second place the image contents are decided.
+#   cd /path/to/receptor-resurfacing-pipeline
+#   apptainer build containers/pytest_runner.img containers/pytest_runner.def
 #
-# -----------------------------------------------------------------------------
-# WHICH SOURCE TO USE
+# Run that on the software node, which has a route out. It pulls Rocky 9 from
+# Docker Hub and installs the `test` extra with pip. No Docker daemon, no
+# tarball to produce first, no second machine.
 #
-# From a machine with Docker, build the image and convert it locally, with no
-# registry involved:
+# Same pattern as ../../negative_steering/image/negsteer.def, which also
+# bootstraps from a Docker image rather than assembling a base in %post.
 #
-#   docker build -t rrp-test:dev -f containers/Dockerfile.test .
-#   apptainer build pytest_runner.img docker-daemon://rrp-test:dev
-#
-# From the cluster's software node, where there is no Docker daemon, swap the
-# Bootstrap block below for a `docker` bootstrap against a registry you can
-# reach, then:
-#
-#   apptainer build pytest_runner.img containers/pytest_runner.def
+# Build from the REPOSITORY ROOT, not from containers/. %files paths are
+# resolved against the current directory, and this copies pyproject.toml in.
 #
 # -----------------------------------------------------------------------------
-# REBUILD THIS WHEN THE `test` EXTRA CHANGES
+# WHAT IS IN THE IMAGE
 #
-# The image's contents come from `.[test]` in pyproject.toml, so an image built
-# before a dependency was added will not have it.  That happened on
-# 2026-11-29: `pytest-cov` had been added to the extra, the image on the
-# cluster predated it, and since pyproject's `addopts` passes `--cov` on every
-# invocation, pytest exited before running a single test:
+# Python 3.11 from Rocky 9 AppStream, and `.[test]` from pyproject.toml:
+#
+#   pytest        pytest-cov     pandas      numpy      Pillow
+#   scikit-image  gemmi          biopython   matplotlib scipy
+#
+# The list is NOT written down here. `pip install '.[test]'` reads it from
+# pyproject.toml, so that extra is the single declaration of what the suite
+# needs and a dependency added there arrives here with no edit to this file.
+# That mattered on 2026-11-29: the previous version of this file listed nine
+# packages by hand, gemmi had drifted out of the extra while staying in the
+# list, and seven tests in test_protein_structure_prediction.py skipped
+# silently rather than running.
+#
+# NOT included, and why: no PyTorch, no CUDA, no Boltz-2, RFDiffusion,
+# ProteinMPNN, Rosetta or MMseqs2. No test in the logic tier loads a model or
+# executes a kernel. They read committed fixtures and files written by earlier
+# stages, and build their own structures from reference PDBs.
+#
+# -----------------------------------------------------------------------------
+# REBUILD WHEN THE `test` EXTRA CHANGES
+#
+# An image built before a dependency was added will not have it, and that is
+# not a quiet degradation. pyproject's `addopts` passes `--cov` on every
+# invocation and is applied before collection, so an image without pytest-cov
+# exits before running a single test:
 #
 #   pytest: error: unrecognized arguments: --cov=bin --cov-report=lcov:lcov.info
 #
-# To run the suite against an image that is behind, override addopts rather
-# than editing pyproject:
+# To run against an image that is behind, override addopts rather than editing
+# pyproject:
 #
-#   singularity exec -B "$PWD:$PWD" --pwd "$PWD" pytest_runner.img \
+#   apptainer exec -B "$PWD:$PWD" --pwd "$PWD" containers/pytest_runner.img \
 #       pytest -o addopts="-ra --strict-markers" -m logic
 #
-# That drops coverage, so the ratchet is not enforced.  Rebuild instead when
-# you want the gate.
+# That drops coverage, so the fail_under ratchet is not enforced. Rebuild
+# instead when you want the gate.
 #
 # -----------------------------------------------------------------------------
-# WHAT CHANGED FROM THE PREVIOUS VERSION OF THIS FILE
+# containers/Dockerfile.test
 #
-# It used to build the image itself: an AlmaLinux 9 bootstrap from
-# http://yum-repos.hpccluster/, a from-source build of Python 3.11.9 with
-# --enable-optimizations, and nine pip packages listed with version floors.
-#
-# Three problems went with that. The mirror URL resolves only inside the JIC
-# network, so the file could not be built anywhere else. The Python compile
-# took most of the build for a feature, sqlite support, that the distro
-# package already has. And the nine-package list was a second copy of
-# pyproject.toml's `test` extra that had to be kept in step by hand; it had
-# already drifted, which is how gemmi came to be absent from the extra while
-# present here, making seven tests skip silently rather than run.
-#
-# Dockerfile.test installs `.[test]`, so pyproject is now the only declaration.
+# A Docker port of this file, for CI and for a laptop with Docker. It installs
+# the same `.[test]` from the same pyproject, so the two stay in step without
+# either being generated from the other. Neither needs the other to build.
 # =============================================================================
-Bootstrap: docker-daemon
-From: rrp-test:dev
+Bootstrap: docker
+From: rockylinux:9
+
+%files
+    # Only what pip needs to resolve the extra. Copying the repository in
+    # would put every fixture in the image and make it stale on any edit; the
+    # checkout is bind-mounted at run time instead.
+    pyproject.toml /opt/pipeline/pyproject.toml
+    README.md      /opt/pipeline/README.md
+
+%post
+    set -euo pipefail
+
+    # Keep pip's wheel cache out of the image rather than deleting it after,
+    # which cannot shrink a layer that already holds it.
+    export PIP_NO_CACHE_DIR=1
+    export PIP_DISABLE_PIP_VERSION_CHECK=1
+
+    # python3.11 from AppStream, not a from-source build. The version of this
+    # file that compiled 3.11.9 with --enable-optimizations did so for sqlite
+    # support, which the distro package already has, and it took most of the
+    # build.
+    dnf install -y python3.11 python3.11-pip git
+    dnf clean all
+    rm -rf /var/cache/dnf
+
+    ln -sf /usr/bin/python3.11 /usr/local/bin/python
+    ln -sf /usr/bin/pip3.11    /usr/local/bin/pip
+    python -V
+
+    cd /opt/pipeline
+    pip install --upgrade pip setuptools wheel
+    pip install '.[test]'
 
 %environment
     # matplotlib and any transitive numba importer need a writable config
@@ -73,19 +107,45 @@ From: rrp-test:dev
     exec pytest "$@"
 
 %test
-    # Fail the build rather than a later test run if the conversion dropped a
-    # compiled extension. gemmi and Pillow are the two that would.
-    python -c "import pytest, pandas, numpy, scipy, gemmi, PIL, skimage, Bio, matplotlib; \
-               matplotlib.use('Agg'); print('pytest_runner: imports OK')"
+    # Fail the build rather than a later test run. Every third-party package
+    # the suite uses is imported through the exact entry point it uses, so a
+    # wheel that does not match this Python fails here. gemmi and Pillow ship
+    # compiled extensions, which is why a bare import of those two is not
+    # enough on its own.
+    python - <<'PY'
+    import importlib, sys
+    checks = [
+        ("pytest",     lambda m: m.__version__),
+        ("pytest_cov", lambda m: m.__version__),
+        ("pandas",     lambda m: m.__version__),
+        ("numpy",      lambda m: m.__version__),
+        ("scipy",      lambda m: m.__version__),
+        ("gemmi",      lambda m: (m.read_structure, m.__version__)[1]),
+        ("PIL",        lambda m: (__import__("PIL.Image", fromlist=["Image"]), m.__version__)[1]),
+        ("skimage",    lambda m: (__import__("skimage.metrics", fromlist=["structural_similarity"]), m.__version__)[1]),
+        ("Bio",        lambda m: (__import__("Bio.Align", fromlist=["PairwiseAligner"]), m.__version__)[1]),
+        ("matplotlib", lambda m: (m.use("Agg"), m.__version__)[1]),
+    ]
+    bad = 0
+    for name, probe in checks:
+        try:
+            print(f"  {name:12s} {probe(importlib.import_module(name))}")
+        except Exception as exc:
+            print(f"  FAIL {name}: {exc}")
+            bad += 1
+    if bad:
+        sys.exit(f"{bad} dependency import(s) failed")
+    print("pytest_runner: every test dependency imports")
+    PY
 
 %labels
     Description Logic-tier test suite for receptor-resurfacing-pipeline
-    Source      containers/Dockerfile.test
+    Source      pyproject.toml [test]
 
 %help
     Run the logic tier against a bind-mounted checkout:
 
-      apptainer exec -B "$PWD:$PWD" --pwd "$PWD" pytest_runner.img \
+      apptainer exec -B "$PWD:$PWD" --pwd "$PWD" containers/pytest_runner.img \
           pytest -m logic
 
     The repository is bind-mounted rather than baked in, so the image does
