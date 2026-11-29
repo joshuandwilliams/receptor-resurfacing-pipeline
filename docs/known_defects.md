@@ -778,6 +778,36 @@ The two wiring defects are the same shape as the three `main.nf` wiring
 defects the stub DAG caught earlier in this remediation. A harness that copies a block out of
 `main.nf` drifts from it, and nothing compares the two.
 
+## A sentinel that never reached the process
+
+`tests/negative_steering/test_negative_steering.nf`, `tests/NO_FILE`
+
+`modules/negative_steering.nf:397` skips the `scored_metadata` join when
+`scored_metadata.name == 'NO_FILE'`, and the committed sentinel's own text says
+the downstream script checks exactly that. The file was named `_NO_FILE`, so
+the check could never fire for it.
+
+The one call site read `${projectDir}/tests/_NO_FILE`, which under this
+harness resolves to `tests/negative_steering/tests/_NO_FILE` and does not
+exist. Nextflow stages a `path` input by symlinking it and does not stat the
+target, so the task received a broken symlink and nothing complained:
+
+```
+_NO_FILE -> .../tests/negative_steering/tests/_NO_FILE
+```
+
+The data was the same either way, which is why this stayed invisible.
+`bin/cross_sequence_summary.py:678` treats a non-file as absent, warns, and
+returns an empty lookup, so the three joined columns come out blank. Handing
+the loader the real sentinel instead gives the same result: it reads zero rows
+and returns `{}` rather than raising, because it uses `row.get("design", "")`
+and not `row["design"]`.
+
+So the fix is to the diagnostics. The sentinel is now `tests/NO_FILE`, reached
+as `${projectDir}/../NO_FILE`, which makes the name check fire and drops the
+`--scored-metadata` flag instead of passing a path that is then reported
+missing on every run.
+
 ## And a stub that resolved nothing and reported success
 
 `modules/negsteer_manifest.nf`
