@@ -14,7 +14,8 @@
  *   extract_passing
  *
  * All stages for one MPNN sequence are collapsed into a SINGLE SLURM
- * GPU job (NEGSTEER_RUN_ONE) via bin/negative_steering_run_one.sh.
+ * GPU job (NEGSTEER_RUN_ONE), which runs the engine's own `negsteer run`
+ * command inside params.negsteer_container.
  * This avoids the submission explosion the old SLURM-array chain would
  * create when scaled to 64+ MPNN sequences, while keeping cross-
  * sequence parallelism (one NextFlow task per MPNN sequence, capped by
@@ -127,8 +128,8 @@ process NEGSTEER_DERIVE_INDICES {
  * NEGSTEER_RUN_ONE
  * ────────────────
  * Run the complete single-cycle negative-steering pipeline for ONE
- * MPNN sequence on one GPU node.  The heavy lifting lives in
- * bin/negative_steering_run_one.sh which loops every phase inline
+ * MPNN sequence on one GPU node.  The heavy lifting lives in the
+ * engine's `negsteer run` command, which loops every phase inline
  * (plan → predict-one×N → collect → reversion prep → predict-
  * reversion-one×M → harvest + finalize → postprocess).
  *

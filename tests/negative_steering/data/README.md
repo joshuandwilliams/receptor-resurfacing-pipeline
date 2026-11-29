@@ -84,7 +84,7 @@ Source: `tests/full_test_run/results/rfdiffusion/passing/`.
 ### `fastas/design_<N>_seq_<M>.fasta`
 
 Combined receptor+effector FASTAs in the `>receptor` / `>effector`
-shape that `bin/negative_steering_run_one.sh` expects. The orchestrator
+shape that the engine's `negsteer run` command expects. The orchestrator
 splits each combined FASTA into separate receptor/effector files at
 runtime (lines 168–198 of `modules/negative_steering.nf`).
 

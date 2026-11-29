@@ -46,6 +46,17 @@ trap 'rc=$?; printf >&2 "\nERROR: %s exited %d at line %d:\n  %s\n" \
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# site.conf, for the same reason scripts/run_pipeline.slurm.sh sources it.
+# This dispatcher reads RECEPTOR_PARTITION_CPU below to build `sbatch -p`, and
+# sbatch exports the submitting environment into the job, which is how
+# nextflow.config's System.getenv() calls see the queue names at all. Without
+# this the dispatcher only worked from a shell that had already sourced
+# site.conf by hand, and no document in this repository says to. An already
+# exported non-empty value still wins, so a one-off override on the command
+# line is unaffected.
+# shellcheck source=../scripts/site_conf.sh
+source "$(dirname "${SCRIPT_DIR}")/scripts/site_conf.sh"
+
 VALID_MODULES=(
     rfdiffusion
     proteinmpnn

@@ -24,6 +24,21 @@ set -euo pipefail
 PIPELINE_DIR="${RECEPTOR_PIPELINE_DIR:-$(cd "../.." && pwd)}"
 NEXTFLOW_IMG="${PIPELINE_DIR}/containers/NextFlow.img"
 
+# ── Site configuration ────────────────────────────────────────────────────
+# nextflow.config reads every partition name out of the environment
+# (System.getenv('RECEPTOR_PARTITION_GPU') and friends). Without this source
+# those lookups return null, Nextflow submits each process with no
+# `#SBATCH -p`, and the work lands on the cluster's default partition. CPU
+# stages survive that. GPU ones do not, because the default partition has no
+# GPU nodes, and sbatch rejects the job outright:
+#   sbatch: error: Batch job submission failed: Requested node configuration
+#   is not available
+# RECEPTOR_PIPELINE_DIR is exported first because a non-empty value already in
+# the environment beats site.conf, so this keeps the dir resolved above.
+export RECEPTOR_PIPELINE_DIR="${PIPELINE_DIR}"
+# shellcheck source=../../scripts/site_conf.sh
+source "${PIPELINE_DIR}/scripts/site_conf.sh"
+
 TEST_DIR="${PIPELINE_DIR}/tests/rfdiffusion"
 NXF_HOME="${PIPELINE_DIR}/nxf_home"
 NXF_WORK="${TEST_DIR}/work"

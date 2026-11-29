@@ -673,7 +673,7 @@ image.
 The count itself is a heavy-atom geometric criterion, N/O pairs within 3.5 A
 across the two chains, which the docstring states and attributes.
 
-## A ColabFold container is declared, never executed, and was never built
+## A ColabFold container is declared and never executed
 
 `nextflow.config:65`, `bin/validate_params.py:403`
 
@@ -682,14 +682,23 @@ to be a non-empty string. No process in `modules/`, `main.nf` or
 `resample_mpnn.nf` ever runs it. The only other mention is a comment at
 `main.nf:329` listing it among the containers declared in `nextflow.config`.
 
-The image does not exist on the cluster either. `singularity/ColabFold/` holds
-`colabfold.def` and nothing else, so it was never built, and the symlink the
-old checkout carried for it pointed at a file that is not there.
+Rechecked 2026-11-29. The image does now exist, and the earlier note that it
+had never been built was out of date for one of two directories:
 
-Nothing breaks, because nothing opens the path and the validator only checks
-the string is non-empty. It costs a required parameter on every run and a
-dangling link in every install, which is how the install for this cluster came
-to have one until it was noticed on 2026-11-28.
+- `/hpc-home/jowillia/singularity/ColabFold/` holds `colabfold.def` and
+  nothing else, which is where the original note looked.
+- `/jic/scratch/groups/Mark-Banfield/JoshW_Software/ColabFold/colabfold.img`
+  is a real 12,762,120,192-byte image dated 18 Nov 2026, with its own
+  `run_ColabFold.slurm.sh`, `run_ColabFold_search.slurm.sh` and help file.
+
+So the image is available. What has not changed is that nothing in this
+repository runs it. `containers/colabfold.img` is not linked in the install at
+`JoshW_Software/receptor_resurfacing/`, and because no process opens the path
+and the validator only checks the string is non-empty, nothing notices.
+
+It costs a required parameter on every run. Whether to wire ColabFold in as a
+fourth orthogonal predictor, or to drop the parameter, is a decision about
+scope rather than a defect.
 
 ## The pytest image goes stale silently when the `test` extra changes
 
@@ -719,3 +728,139 @@ is not enforced.
 Not fixed, because the fix is to stamp the image with the dependency set it
 was built from and check it at runtime, which is a change to how the image is
 built rather than to anything in this repository's Python.
+
+---
+
+# The per-module harnesses had never run from a clean checkout
+
+Measured 2026-11-29, by submitting all five twice. The first submission
+(jobs 25378050-25378053, 25378075) lost four of the five to the missing
+`containers` symlink and the racy launcher. The second (25379475-25379479,
+run serially so the launcher race could not recur) gave:
+
+| Job | Harness | `sacct` state | Elapsed |
+|---|---|---|---|
+| 25379475 | `rfdiffusion` | FAILED | 00:00:21 |
+| 25379476 | `rosetta_filtering` | COMPLETED | 00:03:19 |
+| 25379477 | `proteinmpnn` | COMPLETED | 00:05:04 |
+| 25379478 | `negative_steering` | FAILED | 00:00:19 |
+| 25379479 | `orthogonal_metrics` | RUNNING, DAG deadlocked | 00:21:05 and counting |
+
+So two completed, two failed in about 20 seconds, and one sat in a DAG
+deadlock. None of these is in the numbered list above, because none of them is
+in the pipeline. They are in the harnesses that are supposed to exercise it,
+which is why the `check_test_run` tier's 298 tests had never had a run tree to
+assert against.
+
+Five separate causes, each fixed in #66 or #67.
+
+| | What it broke | Why nothing caught it |
+|---|---|---|
+| No `tests/<module>/containers` symlink | `${projectDir}/containers/...` resolved under `tests/<module>/`, so every Singularity call died `could not open image` | `tests/<module>/bin` is a tracked symlink; `containers` was simply never added alongside it. `projectDir` is the entry script's directory, not the config file's, so `nextflow.config`'s container params rebase onto the harness directory whenever a harness is the entry script |
+| Racy launcher extraction | Two harnesses died `Text file busy`; one ran a truncated launcher, did nothing and exited 0 | All five share one `NXF_HOME`, and a half-written launcher is still `chmod +x`, so `[ ! -x ]` passed |
+| No partition reached Nextflow | GPU stages were refused: `Requested node configuration is not available` | Neither the harnesses nor `tests/run_tests.sh` sourced `scripts/site_conf.sh`, so `System.getenv('RECEPTOR_PARTITION_GPU')` was null and no `#SBATCH -p` was emitted. It worked only from a shell that had already sourced `site.conf` by hand, which no document in the repository says to do. CPU stages survive it, so two of five still passed |
+| A deleted script, still passed | `Process NEGSTEER_RUN_ONE declares 7 inputs but was called with 8` | `bin/negative_steering_run_one.sh` went with the vendored engine in 6f06cb3. `main.nf` dropped the argument at all four of its call sites; the harness kept it |
+| A skipped AF3 stream hangs the DAG | `NEGSTEER_ORTHOGONAL_METRICS` waited on a value channel that never bound, for the job's whole 72-hour walltime | An empty `.collect()` emits nothing, and Nextflow calls that ACTIVE, not an error. `main.nf` has `.ifEmpty([])` at both of its call sites; the harness had the bare `.collect()` |
+
+`pose_solver` was missed when the other five symlinks were added, and would
+have failed the same way. Measured by probing the resolved value from a script
+in its directory:
+
+```
+rfdiff_container = .../tests/pose_solver/containers/HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.img
+exists?          = false
+```
+
+The stub profile does not invoke Singularity, so no stub run can catch this
+one. Its symlink is added here.
+
+The two wiring defects are the same shape as the three `main.nf` wiring
+defects the stub DAG caught earlier in this remediation. A harness that copies a block out of
+`main.nf` drifts from it, and nothing compares the two.
+
+## A failed harness left an output root that looked finished
+
+`tests/characterization/conftest.py`
+
+`stage_output_root` skipped a stage when its
+`receptor_resurfacing_results/` was absent, which is the right behaviour for a
+stage that has never run. It is the wrong behaviour for one that ran and
+failed, because Nextflow's four run reports are configured to
+`${params.outdir}` at `nextflow.config:393-404` and are written whether or not
+any process succeeded.
+
+Measured on the cluster after job 25379475 died in 21 seconds. Its output root
+held exactly:
+
+```
+timeline.html
+pipeline_report.html
+trace.txt
+dag.html
+```
+
+and no stage output at all. `tests/negative_steering` held the same four after
+its 19-second failure. The directory exists, so the existence check passes,
+the 298 `check_test_run` tests run against nothing, and every one of them
+fails on a missing file. Confirmed by building that state locally: the three
+`test_rfdiffusion.py` tests ran and failed inside `compare_json_deep` on
+`rfdiffusion_metrics.json`, which reads as a pipeline regression rather than
+as a harness that never produced anything.
+
+The fixture now skips unless the root holds at least one file that is not one
+of those four reports. Checked both ways: reports only gives three skips
+naming the cause, and adding one non-report file lets the tests proceed.
+`[tool.coverage.run] source = ["bin"]`, so this does not move the 100% gate.
+
+## A sentinel that never reached the process
+
+`tests/negative_steering/test_negative_steering.nf`, `tests/NO_FILE`
+
+`modules/negative_steering.nf:397` skips the `scored_metadata` join when
+`scored_metadata.name == 'NO_FILE'`, and the committed sentinel's own text says
+the downstream script checks exactly that. The file was named `_NO_FILE`, so
+the check could never fire for it.
+
+The one call site read `${projectDir}/tests/_NO_FILE`, which under this
+harness resolves to `tests/negative_steering/tests/_NO_FILE` and does not
+exist. Nextflow stages a `path` input by symlinking it and does not stat the
+target, so the task received a broken symlink and nothing complained:
+
+```
+_NO_FILE -> .../tests/negative_steering/tests/_NO_FILE
+```
+
+The data was the same either way, which is why this stayed invisible.
+`bin/cross_sequence_summary.py:678` treats a non-file as absent, warns, and
+returns an empty lookup, so the three joined columns come out blank. Handing
+the loader the real sentinel instead gives the same result: it reads zero rows
+and returns `{}` rather than raising, because it uses `row.get("design", "")`
+and not `row["design"]`.
+
+So the fix is to the diagnostics. The sentinel is now `tests/NO_FILE`, reached
+as `${projectDir}/../NO_FILE`, which makes the name check fire and drops the
+`--scored-metadata` flag instead of passing a path that is then reported
+missing on every run.
+
+## And a stub that resolved nothing and reported success
+
+`modules/negsteer_manifest.nf`
+
+`EXTRACT_SURVIVOR_MANIFEST`'s stub built its canonical PDB path as
+`cycle_0/canonical_prediction.pdb` and absolutised it with `readlink -f`. That
+name is what the upstream stubs write in a whole-pipeline `-stub-run`, and it
+is not what the committed `tests/orthogonal_metrics` fixture holds, where the
+representative is a steered prediction at
+`cycle_0/steered/<design>_s<seed>/prediction.pdb`.
+
+On BSD `readlink -f` exits non-zero on a path whose leaf does not exist, and
+under `set -e` that made the stub Linux-only. That is how it was found. On
+Linux it prints the path and exits 0 — checked on the cluster, where
+`readlink -f /tmp/definitely_absent_leaf_xyz` prints the path with rc=0 — so
+the stub would have written a dead path into the manifest and reported
+success. It had not done so yet, because nothing stubbed this harness until
+the CI step added in the same change.
+
+It now cuts the CSV's `rep_canonical_pdb` at the last `/<seq_name>/`, which
+yields the right tail in both shapes, skips a row that does not resolve as the
+real script skips it, and fails outright on a manifest that resolves nothing.

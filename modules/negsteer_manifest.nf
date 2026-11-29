@@ -90,11 +90,12 @@ process EXTRACT_SURVIVOR_MANIFEST {
                 if (\$i == "mpnn_sequence") s = i
                 if (\$i == "row_type")      r = i
                 if (\$i == "cross_tier")    t = i
+                if (\$i == "rep_canonical_pdb") c = i
             }
             next
         }
-        { print \$s "\\t" \$r "\\t" \$t }
-    ' ${extended_csv} | while IFS=\$'\\t' read -r name rt tier; do
+        { print \$s "\\t" \$r "\\t" \$t "\\t" \$c }
+    ' ${extended_csv} | while IFS=\$'\\t' read -r name rt tier canon_csv; do
         # Controls are diagnostic only and never promoted to the
         # orthogonal streams.
         case "\$rt" in control_*) continue ;; esac
@@ -105,8 +106,33 @@ process EXTRACT_SURVIVOR_MANIFEST {
         wd="workdirs/\$name"
         [ -d "\$wd" ] || continue
 
-        canon=\$(readlink -f "\$wd/cycle_0/canonical_prediction.pdb")
-        cif=\$(readlink -f "\$wd/cycle_0/effector_template.cif")
+        # Mirror the real script's _remap_canonical_pdb.  The cohort CSV
+        # stamps an absolute rep_canonical_pdb from wherever the run that
+        # produced it lived, so only the tail below the per-sequence
+        # directory is reusable here.  Cut at the LAST /<seq_name>/, which
+        # lands on the same tail in both of the shapes this stub sees:
+        #
+        #   .../runs/<name>/cycle_0/steered/<design>_s<seed>/prediction.pdb
+        #   .../<work hash>/<name>/cycle_0/canonical_prediction.pdb
+        #
+        # The first is a committed fixture, where the representative is a
+        # steered prediction several directories down, so the tail is not
+        # cycle_0/<basename>.  The second is what the upstream stubs write
+        # in a whole-pipeline -stub-run.  A path with no /<name>/ at all
+        # falls through unchanged and is skipped by the check below.
+        #
+        # Absolutise by prefixing \$PWD rather than with `readlink -f`,
+        # which on BSD exits non-zero on a path whose leaf does not
+        # exist.  Under `set -e` that made this stub Linux-only, and on
+        # Linux it silently wrote paths to files that were never there.
+        rel="\${canon_csv##*/"\$name"/}"
+        canon="\$PWD/\$wd/\$rel"
+        cif="\$PWD/\$wd/cycle_0/effector_template.cif"
+        # The real script skips a row whose canonical PDB does not
+        # resolve locally, so skip here too.  The all-rows-skipped case
+        # is caught after the loop.
+        [ -f "\$canon" ] || continue
+        [ -f "\$cif" ]   || continue
         # The ground truth is recorded in plan.json by the engine, which
         # is where the real script reads it from too.
         gt=\$(sed -n 's/.*"ground_truth": "\\([^"]*\\)".*/\\1/p' \\
@@ -119,6 +145,11 @@ process EXTRACT_SURVIVOR_MANIFEST {
             >> survivor_manifest.csv
     done
 
-    echo "stub manifest rows: \$(tail -n +2 survivor_manifest.csv | wc -l | tr -d ' ')"
+    _rows=\$(tail -n +2 survivor_manifest.csv | wc -l | tr -d ' ')
+    echo "stub manifest rows: \$_rows"
+    # A header-only manifest is what a stub that resolves nothing
+    # produces, and every downstream process then runs on no rows and
+    # reports success.  Refuse it.
+    [ "\$_rows" -gt 0 ] || { echo "stub: manifest resolved no survivors" >&2; exit 1; }
     """
 }
