@@ -63,9 +63,13 @@
 # No default is sensible for any of these, so an unset value stays null and the
 # AF3 stage fails naming the setting it wanted.
 #
-# notes/things_to_fix.md records a decision to remove the AF3 stage, which
-# would retire all four of these.
 #RECEPTOR_AF3_PACKAGE_ID="e8edb411-7374-4342-b9f1-408da41fc197"
+# The `package` helper itself. `source` resolves a script through PATH, and the
+# site profile puts /nbi/software/production/bin on PATH only in a login shell,
+# so a task script launched from a non-interactive shell cannot find it. Set
+# this to the absolute path and the AF3 stage stops depending on how the run
+# was launched. Default: the bare name `package`.
+#RECEPTOR_AF3_PACKAGE_CMD="/nbi/software/production/bin/package"
 # Directory holding af3.bin. Default: $HOME/singularity/AlphaFold3
 #RECEPTOR_AF3_MODEL_DIR="${HOME}/singularity/AlphaFold3"
 #RECEPTOR_AF3_DB="/nbi/Reference-Data/AlphaFold/db-v3.0.0"

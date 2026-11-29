@@ -150,7 +150,7 @@ process AF3_NOMSA_ON_SURVIVORS {
     mkdir -p output
 
     # ─── Load AF3 environment (native, not via container) ────────────
-    source package ${params.af3_package_id}
+    source ${params.af3_package_cmd} ${params.af3_package_id}
 
     # ─── Write AF3 JSON input ────────────────────────────────────────
     # Effector template passed via the `templates` field on chain B,
