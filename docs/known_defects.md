@@ -673,7 +673,7 @@ image.
 The count itself is a heavy-atom geometric criterion, N/O pairs within 3.5 A
 across the two chains, which the docstring states and attributes.
 
-## A ColabFold container is declared, never executed, and was never built
+## A ColabFold container is declared and never executed
 
 `nextflow.config:65`, `bin/validate_params.py:403`
 
@@ -682,14 +682,23 @@ to be a non-empty string. No process in `modules/`, `main.nf` or
 `resample_mpnn.nf` ever runs it. The only other mention is a comment at
 `main.nf:329` listing it among the containers declared in `nextflow.config`.
 
-The image does not exist on the cluster either. `singularity/ColabFold/` holds
-`colabfold.def` and nothing else, so it was never built, and the symlink the
-old checkout carried for it pointed at a file that is not there.
+Rechecked 2026-11-29. The image does now exist, and the earlier note that it
+had never been built was out of date for one of two directories:
 
-Nothing breaks, because nothing opens the path and the validator only checks
-the string is non-empty. It costs a required parameter on every run and a
-dangling link in every install, which is how the install for this cluster came
-to have one until it was noticed on 2026-11-28.
+- `/hpc-home/jowillia/singularity/ColabFold/` holds `colabfold.def` and
+  nothing else, which is where the original note looked.
+- `/jic/scratch/groups/Mark-Banfield/JoshW_Software/ColabFold/colabfold.img`
+  is a real 12,762,120,192-byte image dated 18 Nov 2026, with its own
+  `run_ColabFold.slurm.sh`, `run_ColabFold_search.slurm.sh` and help file.
+
+So the image is available. What has not changed is that nothing in this
+repository runs it. `containers/colabfold.img` is not linked in the install at
+`JoshW_Software/receptor_resurfacing/`, and because no process opens the path
+and the validator only checks the string is non-empty, nothing notices.
+
+It costs a required parameter on every run. Whether to wire ColabFold in as a
+fourth orthogonal predictor, or to drop the parameter, is a decision about
+scope rather than a defect.
 
 ## The pytest image goes stale silently when the `test` extra changes
 
