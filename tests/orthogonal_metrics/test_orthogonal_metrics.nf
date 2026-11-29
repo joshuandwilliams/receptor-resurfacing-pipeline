@@ -220,7 +220,15 @@ workflow {
     // ── Merge the three streams into the final CSV ─────────────────
     NEGSTEER_ORTHOGONAL_METRICS(
         extended_csv_ch,
-        AF3_PARSE_OUTPUT.out.summary_csv.collect(),
+        // .ifEmpty([]) so a fully-skipped AF3 stream still emits an
+        // empty list rather than nothing.  Both AF3 processes carry
+        // errorStrategy 'ignore', so losing them is a supported outcome,
+        // and without this the merge waits on a value channel that never
+        // binds.  Nextflow reports that as an ACTIVE process with an OPEN
+        // af3_summaries port and then sits there until walltime, which is
+        // 72 hours for this harness.  main.nf has carried the guard at
+        // both of its call sites since the stream was added.
+        AF3_PARSE_OUTPUT.out.summary_csv.collect().ifEmpty([]),
         NEGSTEER_BIOPHYSICAL_METRICS.out.summary_csv.collect(),
         NEGSTEER_ROSETTA_METRICS.out.summary_csv.collect(),
         Channel.value(file("${projectDir}/bin/merge_orthogonal_metrics.py"))
