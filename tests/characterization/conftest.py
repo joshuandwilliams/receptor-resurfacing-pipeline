@@ -35,6 +35,18 @@ STAGE_ROOTS: dict[str, str] = {
     "orthogonal_metrics": "tests/orthogonal_metrics",
 }
 
+# Nextflow's own run reports, all four configured to ${params.outdir} at
+# nextflow.config:393-404. They are written whether or not any process
+# succeeded, so the output root exists after a harness that failed on its
+# first task. Measured 2026-11-29 on job 25379475, which died in 21 seconds:
+# tests/rfdiffusion/receptor_resurfacing_results/ held exactly these four
+# files and no stage output at all. An existence check alone therefore lets
+# the hpc tier run against a directory with nothing in it, and the failures
+# read as pipeline regressions rather than as a harness that never ran.
+NEXTFLOW_RUN_REPORTS = frozenset(
+    {"pipeline_report.html", "timeline.html", "trace.txt", "dag.html"}
+)
+
 
 @pytest.fixture(scope="session")
 def repo_root() -> Path:
@@ -86,12 +98,25 @@ def stage_output_root() -> Callable[[str], Path]:
                 f"Unknown stage {stage!r}; valid stages: {sorted(STAGE_ROOTS)}"
             )
         path = _REPO_ROOT / STAGE_ROOTS[stage] / "receptor_resurfacing_results"
+        how_to_populate = (
+            f"Run tests/{stage}/run_test_{stage}.slurm.sh on HPC and sync the "
+            f"resulting receptor_resurfacing_results/ directory before exercising "
+            "hpc-tier tests."
+        )
         if not path.exists():
             pytest.skip(
                 f"Per-stage output root for {stage!r} does not exist: {path}. "
-                f"Run tests/{stage}/run_test_{stage}.slurm.sh on HPC and sync the "
-                f"resulting receptor_resurfacing_results/ directory before exercising "
-                "hpc-tier tests."
+                f"{how_to_populate}"
+            )
+        produced = [
+            f for f in path.rglob("*")
+            if f.is_file() and f.name not in NEXTFLOW_RUN_REPORTS
+        ]
+        if not produced:
+            pytest.skip(
+                f"Per-stage output root for {stage!r} holds only Nextflow's own "
+                f"run reports, so the harness produced no stage output: {path}. "
+                f"{how_to_populate}"
             )
         return path
 

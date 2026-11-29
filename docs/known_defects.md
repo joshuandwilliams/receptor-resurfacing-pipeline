@@ -778,6 +778,40 @@ The two wiring defects are the same shape as the three `main.nf` wiring
 defects the stub DAG caught earlier in this remediation. A harness that copies a block out of
 `main.nf` drifts from it, and nothing compares the two.
 
+## A failed harness left an output root that looked finished
+
+`tests/characterization/conftest.py`
+
+`stage_output_root` skipped a stage when its
+`receptor_resurfacing_results/` was absent, which is the right behaviour for a
+stage that has never run. It is the wrong behaviour for one that ran and
+failed, because Nextflow's four run reports are configured to
+`${params.outdir}` at `nextflow.config:393-404` and are written whether or not
+any process succeeded.
+
+Measured on the cluster after job 25379475 died in 21 seconds. Its output root
+held exactly:
+
+```
+timeline.html
+pipeline_report.html
+trace.txt
+dag.html
+```
+
+and no stage output at all. `tests/negative_steering` held the same four after
+its 19-second failure. The directory exists, so the existence check passes,
+the 298 `check_test_run` tests run against nothing, and every one of them
+fails on a missing file. Confirmed by building that state locally: the three
+`test_rfdiffusion.py` tests ran and failed inside `compare_json_deep` on
+`rfdiffusion_metrics.json`, which reads as a pipeline regression rather than
+as a harness that never produced anything.
+
+The fixture now skips unless the root holds at least one file that is not one
+of those four reports. Checked both ways: reports only gives three skips
+naming the cause, and adding one non-report file lets the tests proceed.
+`[tool.coverage.run] source = ["bin"]`, so this does not move the 100% gate.
+
 ## A sentinel that never reached the process
 
 `tests/negative_steering/test_negative_steering.nf`, `tests/NO_FILE`
