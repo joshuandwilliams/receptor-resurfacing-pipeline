@@ -7,21 +7,13 @@
 # Build from the REPOSITORY ROOT, not from containers/, because pyproject.toml
 # is copied in to install the `test` extra.
 #
-# This is a port of containers/pytest_runner.def. Two things are deliberately
-# different, and both remove a reason the def could fail:
+# containers/pytest_runner.def builds the same image for Apptainer, straight
+# from a `Bootstrap: docker` on the same rockylinux:9 base, in one command and
+# with no Docker daemon involved. That is the route used on the cluster.
 #
-#   1. The base is rockylinux:9 from a public registry, replacing the def's
-#      `MirrorURL: http://yum-repos.hpccluster/AlmaLinux/9/...`. That mirror
-#      resolves only inside the JIC network, so the def cannot be built
-#      anywhere else. Rocky 9 and AlmaLinux 9 are both RHEL 9 rebuilds, so
-#      the package set is the same.
-#
-#   2. Python 3.11 comes from AppStream, not from a source build. The def
-#      compiled 3.11.9 with --enable-optimizations to match
-#      boltz2_negsteer.def's toolchain. Rocky 9 ships python3.11 built with
-#      sqlite, which is what that compile was for, and the test suite imports
-#      no 3.11-only syntax that a distro build lacks. pyproject's floor is
-#      3.10.
+# This file is for CI and for a laptop with Docker. The two are not generated
+# from each other and neither needs the other to build; they stay in step
+# because both install `.[test]` from the same pyproject.toml.
 #
 # THE DEPENDENCY LIST IS NOT REPEATED HERE. The def listed nine packages with
 # version floors, which then had to be kept in step with pyproject.toml by
