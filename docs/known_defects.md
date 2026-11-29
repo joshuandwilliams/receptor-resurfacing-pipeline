@@ -719,3 +719,46 @@ is not enforced.
 Not fixed, because the fix is to stamp the image with the dependency set it
 was built from and check it at runtime, which is a change to how the image is
 built rather than to anything in this repository's Python.
+
+---
+
+# The per-module harnesses had never run from a clean checkout
+
+Measured 2026-11-29, by submitting all five. Four of the five failed, and the
+fifth passed while quietly dropping a whole stream. None of these is in the
+list above, because none of them is in the pipeline. They are in the harnesses
+that are supposed to exercise it, which is why the `check_test_run` tier's 298
+tests had never had a run tree to assert against.
+
+Five separate causes, each fixed in #66 or #67.
+
+| | What it broke | Why nothing caught it |
+|---|---|---|
+| No `tests/<module>/containers` symlink | `${projectDir}/containers/...` resolved under `tests/<module>/`, so every Singularity call died `could not open image` | `tests/<module>/bin` is a tracked symlink; `containers` was simply never added alongside it |
+| Racy launcher extraction | Two harnesses died `Text file busy`; one ran a truncated launcher, did nothing and exited 0 | All five share one `NXF_HOME`, and a half-written launcher is still `chmod +x`, so `[ ! -x ]` passed |
+| No partition reached Nextflow | GPU stages were refused: `Requested node configuration is not available` | No harness sourced `scripts/site_conf.sh`, so `System.getenv('RECEPTOR_PARTITION_GPU')` was null and no `#SBATCH -p` was emitted. CPU stages survive it, so two of five still passed |
+| A deleted script, still passed | `Process NEGSTEER_RUN_ONE declares 7 inputs but was called with 8` | `bin/negative_steering_run_one.sh` went with the vendored engine in 6f06cb3. `main.nf` dropped the argument at all four of its call sites; the harness kept it |
+| A skipped AF3 stream hangs the DAG | `NEGSTEER_ORTHOGONAL_METRICS` waited on a value channel that never bound, for the job's whole 72-hour walltime | An empty `.collect()` emits nothing, and Nextflow calls that ACTIVE, not an error. `main.nf` has `.ifEmpty([])` at both of its call sites; the harness had the bare `.collect()` |
+
+The last two are the same shape as the three `main.nf` wiring defects the stub
+DAG caught earlier in this remediation. A harness that copies a block out of
+`main.nf` drifts from it, and nothing compares the two.
+
+## And a stub that resolved nothing and reported success
+
+`modules/negsteer_manifest.nf`
+
+`EXTRACT_SURVIVOR_MANIFEST`'s stub built its canonical PDB path as
+`cycle_0/canonical_prediction.pdb` and absolutised it with `readlink -f`. That
+name is what the upstream stubs write in a whole-pipeline `-stub-run`, and it
+is not what the committed `tests/orthogonal_metrics` fixture holds, where the
+representative is a steered prediction at
+`cycle_0/steered/<design>_s<seed>/prediction.pdb`.
+
+On Linux `readlink -f` succeeds on a path whose leaf does not exist, so the
+stub wrote dead paths into the manifest and the harness reported success. On
+BSD it exits non-zero, and under `set -e` that made the stub Linux-only.
+
+It now cuts the CSV's `rep_canonical_pdb` at the last `/<seq_name>/`, which
+yields the right tail in both shapes, skips a row that does not resolve as the
+real script skips it, and fails outright on a manifest that resolves nothing.
