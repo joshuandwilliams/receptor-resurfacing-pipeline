@@ -56,6 +56,13 @@ ROSETTA_COLS = ["sc", "rosetta_ddg", "rosetta_failures"]
 SUMMARY_COLS = ["orthogonal_flags", "passes_orthogonal_filters"]
 ALL_NEW = AF3_COLS + BIO_COLS + ROSETTA_COLS + SUMMARY_COLS
 
+# Flag prefixes that are reported and never gate.  af3_nomsa is a second
+# structure predictor disagreeing, and interface_plddt is Boltz's own
+# confidence, which falls when steering works.  Everything else gates.
+# Module-level so a test can assert the gate against this list rather than
+# against its own copy of it, which is the way the two drift apart.
+NON_GATING = ("af3_nomsa", "interface_plddt")
+
 
 def _load_summaries(pattern: str, key_col: str = "seq_name") -> Dict[str, Dict[str, str]]:
     """Load every CSV matching pattern and index by key_col."""
@@ -158,10 +165,6 @@ def _apply_filters(
         flags.append(f"interface_plddt_below_min:{plddt_val:.3f}")
 
     row["orthogonal_flags"] = ",".join(flags)
-    # Two prefixes are informational and never gate.  af3_nomsa is a second
-    # structure predictor disagreeing, and interface_plddt is Boltz's own
-    # confidence, which falls when steering works.  Everything else gates.
-    NON_GATING = ("af3_nomsa", "interface_plddt")
     gating_flags = [f for f in flags if not f.startswith(NON_GATING)]
     passes = 1 if not gating_flags else 0
     row["passes_orthogonal_filters"] = str(passes)

@@ -85,21 +85,58 @@ Comparator modules (`csv_compare.py`, `json_compare.py`, `png_compare.py`) and t
 | `output_root` | `Path` | Set via `RECEPTOR_OUTPUT_ROOT` (no default). Skips the test if unset or missing. |
 | `numeric_tolerance` | `(1e-6, 1e-9)` | Default `(abs, rel)`. Per-test override: `@pytest.mark.tolerance(abs=…, rel=…)`. |
 | `path_normalizer` | callable | The `canonicalize_workdir_paths` function. |
-| `ssim_threshold` | `0.95` | Default; per-plot override via marker. |
 
-## Comparison strategies (Wave 1)
+## Comparison strategies
+
+Three stages draw random numbers, and the strategy for a file follows from
+whether its contents are downstream of one. RFdiffusion samples a backbone
+with no seed set (`modules/rfdiffusion.nf` passes no `inference.seed`),
+ProteinMPNN's `score_only` averages over random decoding orders, and Boltz-2
+predicts from `negsteer_num_seeds` seeds. Everything else in the pipeline is a
+pure function of its inputs.
+
+### For files the inputs fix
 
 | Strategy | Used for | What it checks |
 |---|---|---|
-| `EXACT` | Small deterministic text files | Byte-equal. |
-| `CSV-EXACT` | Most CSVs | Header names + order; row count; row order; string columns byte-equal; numeric columns within `(abs=1e-6, rel=1e-9)`. NaN == NaN. |
-| `CSV-STRUCT` | CSVs whose row order is not guaranteed | Same as `CSV-EXACT` but rows sorted by a designated key column first. |
-| `JSON-DEEP` | Most JSONs | Recursive structural compare; numerics within tolerance; lists positional unless flagged. |
-| `JSON-MODULO-PATHS` | JSONs containing absolute workdir paths | `JSON-DEEP` after applying `canonicalize_workdir_paths` to string values. |
-| `PNG-PERCEPTUAL` | Most plots | Both files exist and parse; sizes within ±5%; SSIM ≥ `ssim_threshold` (default 0.95). |
-| `PNG-EXISTS` | Highly-stochastic plots | Both files exist and are non-empty (escape hatch from `PNG-PERCEPTUAL`). |
+| `TEXT-EXACT` | Staged inputs, ground-truth derivations | Byte-equal. |
+| `CSV-EXACT` | CSVs no sampler reaches | Header names + order; row count; row order; string columns byte-equal; numeric columns within `(abs=1e-6, rel=1e-9)`. NaN == NaN. |
+| `CSV-STRUCT` | As `CSV-EXACT`, where row order is not guaranteed | Rows sorted by a designated key column first. |
+| `JSON-DEEP` | JSONs no sampler reaches | Recursive structural compare; numerics within tolerance; lists positional unless flagged. |
+| `JSON-MODULO-PATHS` | As above, with absolute paths in values | `JSON-DEEP` after `canonicalize_workdir_paths` on string values. |
+| `CSV-EXACT-MODULO-PATHS` | As `CSV-EXACT`, with absolute paths in cells | `CSV-EXACT` after the same normalisation on non-numeric cells. |
 
-Per-file mappings live in `resurfacing-experiments' notes/inventory/11_phase_2_plan.md` §2.
+### For files a sampler reaches
+
+These compare the shape and the rules, never the values. They live in
+`helpers/contract_compare.py`.
+
+| Strategy | Used for | What it checks |
+|---|---|---|
+| `CSV-SCHEMA` | CSVs of sampled values | Header names + order; per-column kind; optionally the row count and the set of identity-key tuples. No cell values. |
+| `CSV-EXACT-EXCEPT` | A CSV where one column is sampled and the rest are not | `CSV-SCHEMA` on the file, then `CSV-EXACT` on every column except the ones named. |
+| `JSON-SCHEMA` | JSONs of sampled values | Keys and leaf types. A **record** must have the reference's keys exactly; a **collection** (a list, or an object named in `map_paths` because its keys are data) is checked by element type only, since how many elements there are and which optional fields each carries is sampled. |
+| `TEXT-MASKED` | Reports of sampled figures | Line-for-line equal once every free-standing number is masked. Digits inside an identifier, such as `design_42_seq_0`, are left alone. |
+| `CSV-INVARIANT` | Any table, alongside a schema check | Per-column ranges, allowed sets, non-null, uniqueness, and sort order. Needs no reference file. A rule naming a column the file lacks fails rather than skipping. |
+| `CSV-RECOMPUTED` | A derived column | The column equals what the producer's own function computes from the same row. Needs no reference file. This is what replaces exact comparison: it tests the arithmetic on whatever this run drew. |
+| `PNG-RENDERED` | Every plot in the tier | Decodes; more than one colour, so a half-written canvas fails; the reference's exact pixel dimensions, which `figsize` and `dpi` fix. |
+| `PNG-EXISTS` | Escape hatch | Both files exist and are non-empty. |
+
+`PNG-PERCEPTUAL` (SSIM ≥ 0.95) is still in `helpers/png_compare.py` and is
+used by no test in this tier. Every plot here draws sampled values, and on
+2026-11-29 two of them scored 0.8356 and 0.9183 against a reference from a
+different run with nothing wrong in either.
+
+### Choosing one
+
+Work out what fixes the file. If a sampler reaches its numbers, the reference
+cannot pin them, so pin the shape with `CSV-SCHEMA` or `JSON-SCHEMA` and then
+say what else must hold: a rule the producer guarantees (`CSV-INVARIANT`), or
+the producer's own arithmetic re-run on this run's numbers
+(`CSV-RECOMPUTED`, or a hand-written rebuild where the producer has no
+importable function). Import the rule from `bin/` rather than copying it, so
+the two cannot drift; `NON_GATING` in `bin/merge_orthogonal_metrics.py` was
+promoted to a module constant for exactly that reason.
 
 ## Manual reference-update procedure
 
@@ -121,4 +158,4 @@ When a Phase 3+ change legitimately alters behavior (e.g. fixing the Stage 6 AF3
 - **Tests skipped with "Reference root does not exist".** Either populate `tests/full_test_run/example_output_files/` (the data files are gitignored) or point `RECEPTOR_REF_ROOT` at a populated copy.
 - **Tests skipped with "RECEPTOR_OUTPUT_ROOT is not set".** Expected on Mac: HPC-tier tests need a fresh pipeline run directory and have no useful default.
 - **Comparator passes locally but fails on HPC round-trip.** This is *real* signal. The cause is either non-determinism not yet accounted for (e.g. an unset random seed), a Nextflow cache poisoning issue, or a comparator bug. The cache hashes the command string rather than the script content, so refactored scripts produce cached old outputs. Investigate before treating as a tolerance problem. Per plan §7.1, the response to repeated benign failures on a single column is a per-column tolerance override + Verification Queue entry, **not** a blanket loosening.
-- **Plot SSIM is too noisy.** Demote the offending plot to `PNG-EXISTS`, log the demotion in the Verification Queue, and rely on the hand-eye plot review at the end of each Phase 3 commit (plan §6.3).
+- **A plot test fails.** Every plot is on `PNG-RENDERED`, so a failure is one of three things and none of them is noise: the file did not decode, the figure is a single colour because the plot script raised part way, or `figsize`/`dpi` changed. The third is a legitimate change and wants a reference refresh; the first two are bugs.

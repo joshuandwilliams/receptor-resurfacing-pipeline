@@ -2,6 +2,10 @@
   "n_total": 8,
   "n_passing": 8,
   "n_filtered": 0,
+  "min_design_region_contact_frac": 0.0,
   "min_hotspot_frac": 0.0,
-  "filtered_designs": []
+  "filtered_designs": [],
+  "mapping_sources": {
+    "contig_guess": 8
+  }
 }

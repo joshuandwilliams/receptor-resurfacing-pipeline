@@ -68,3 +68,32 @@ def test_canonicalize_workdir_paths_short_hash_not_matched():
     """A workdir-shaped path with a hash shorter than the regex floor must NOT match."""
     s = "/work/ab/0123456789abcdef0123/sub"  # 20 hex chars; below the {28,40} floor
     assert canonicalize_workdir_paths(s) == s
+
+
+@pytest.mark.logic
+@pytest.mark.parametrize(
+    "s",
+    [
+        "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/"
+        "receptor-resurfacing-pipeline/tests/negative_steering/data/design_42.pdb",
+        "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/"
+        "tests/negative_steering/data/design_42.pdb",
+        "/Users/someone/Documents/GitHub/receptor-resurfacing-pipeline/"
+        "tests/negative_steering/data/design_42.pdb",
+    ],
+)
+def test_checkout_paths_on_every_host_normalise_to_one_repo_path(s):
+    """A group share is not a home directory, so <HOME> alone left the cluster path raw."""
+    assert canonicalize_workdir_paths(s) == "<REPO>/tests/negative_steering/data/design_42.pdb"
+
+
+@pytest.mark.logic
+def test_a_sibling_directory_with_a_longer_name_is_not_the_checkout():
+    s = "/Users/someone/dev/receptor-resurfacing-pipeline-old/x.txt"
+    assert canonicalize_workdir_paths(s) == "<HOME>/dev/receptor-resurfacing-pipeline-old/x.txt"
+
+
+@pytest.mark.logic
+def test_a_workdir_inside_the_checkout_is_still_a_workdir():
+    s = "/Users/a/receptor-resurfacing-pipeline/tests/x/work/ab/" + "c" * 30 + "/f.pdb"
+    assert canonicalize_workdir_paths(s) == "<WORKDIR>/f.pdb"

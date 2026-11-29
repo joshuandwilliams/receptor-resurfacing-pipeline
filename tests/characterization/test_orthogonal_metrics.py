@@ -38,12 +38,27 @@ analogous to JSON-MODULO-PATHS for CSVs. Plan §2.6 flagged this exact need.
 """
 from __future__ import annotations
 
+import csv
+import re
+import sys
+from pathlib import Path
+
 import pytest
 
-from tests.characterization.helpers.csv_compare import (
-    compare_csv_exact,
-    compare_csv_exact_modulo_paths,
+from tests.characterization.helpers.contract_compare import (
+    check_csv_invariants,
+    check_csv_recomputed,
+    compare_csv_schema,
 )
+
+# bin/ on the path, the idiom test_orthogonal_merge_and_collect.py uses. These
+# two modules import no sibling, so the pathless loader does not apply.
+_BIN = Path(__file__).resolve().parents[2] / "bin"
+if str(_BIN) not in sys.path:
+    sys.path.insert(0, str(_BIN))
+
+import extract_survivor_manifest as esm  # noqa: E402
+import merge_orthogonal_metrics as mom  # noqa: E402
 
 
 @pytest.fixture
@@ -56,24 +71,69 @@ def out(stage_output_root):
     return stage_output_root("orthogonal_metrics")
 
 
+_HARNESS = Path(__file__).resolve().parents[1] / "orthogonal_metrics" / "test_orthogonal_metrics.nf"
+
+
+def _harness_thresholds() -> dict:
+    """The four orthogonal thresholds as the harness sets them, read not copied."""
+    text = _HARNESS.read_text()
+    out = {}
+    for name in ("sc_min", "bsa_min", "plddt_min", "af3_ra_max"):
+        m = re.search(rf"^params\.orthogonal_filter_{name}\s*=\s*([\d.]+)", text, re.MULTILINE)
+        assert m, f"params.orthogonal_filter_{name} not found in {_HARNESS}"
+        out[name] = float(m.group(1))
+    return out
+
+
 @pytest.mark.check_test_run
 def test_survivor_manifest_from_extract_survivor_manifest_py(ref, out, path_normalizer):
-    """bin/extract_survivor_manifest.py — CSV-EXACT-MODULO-PATHS.
+    """bin/extract_survivor_manifest.py — CSV-SCHEMA, then every path resolves.
 
-    Columns ``canonical_pdb_abs``, ``ground_truth_abs``,
-    ``effector_template_cif_abs`` carry absolute paths with workdir hashes.
+    Which survivors reach the manifest depends on which sequences passed
+    negative steering, which is sampled, and the three path columns carry the
+    checkout and workdir of whichever host ran it. What the producer
+    guarantees is that each row names a file that existed when it ran, and two
+    sequences read out of the canonical PDB
+    (bin/extract_survivor_manifest.py:205-250).
+
+    The paths go through the producer's own ``_remap_repo_path``, which is how
+    the script itself resolves a path stamped on another host. Requiring the
+    raw absolute path to exist would assert where the run happened rather than
+    what the producer wrote.
     """
     rel = "orthogonal_metrics/survivor_manifest.csv"
-    compare_csv_exact_modulo_paths(
-        ref / rel, out / rel, path_normalizer,
+    compare_csv_schema(ref / rel, out / rel, row_count="any").assert_passed()
+    check_csv_invariants(
+        out / rel,
+        not_null=["seq_name", "canonical_pdb_abs", "ground_truth_abs",
+                  "effector_template_cif_abs", "receptor_seq", "effector_seq"],
+        unique=["seq_name"],
+        row_count="nonempty",
     ).assert_passed()
+
+    with open(out / rel) as f:
+        rows = list(csv.DictReader(f))
+    problems = []
+    for row in rows:
+        for col in ("canonical_pdb_abs", "ground_truth_abs", "effector_template_cif_abs"):
+            if Path(row[col]).is_file():
+                continue
+            if esm._remap_repo_path(row[col]) is None:
+                problems.append(
+                    f"{row['seq_name']}: {col} resolves neither on this host nor "
+                    f"under this checkout: {row[col]}"
+                )
+        for col in ("receptor_seq", "effector_seq"):
+            if not re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWYX]+", row[col]):
+                problems.append(f"{row['seq_name']}: {col} is not a protein sequence")
+    assert not problems, "\n".join(problems)
 
 
 @pytest.mark.check_test_run
 def test_cross_sequence_summary_with_interface_metrics_from_compute_interface_metrics_py(
     ref, out,
 ):
-    """bin/compute_interface_metrics.py — CSV-EXACT.
+    """bin/compute_interface_metrics.py — CSV-SCHEMA on the extended cohort table.
 
     NEGSTEER_INTERFACE_METRICS publishes under the ``negative_steering/``
     prefix even though the producer runs as part of the orthogonal_metrics
@@ -86,29 +146,54 @@ def test_cross_sequence_summary_with_interface_metrics_from_compute_interface_me
             f"absent from per-module reference set ({target}); "
             "NEGSTEER_INTERFACE_METRICS did not publish under this prefix."
         )
-    compare_csv_exact(target, out / rel).assert_passed()
+    compare_csv_schema(
+        target, out / rel, key_columns=["mpnn_sequence", "row_type"],
+    ).assert_passed()
 
 
 @pytest.mark.check_test_run
 def test_survivors_with_orthogonal_metrics_from_merge_orthogonal_metrics_py(
     ref, out, path_normalizer,
 ):
-    """bin/merge_orthogonal_metrics.py — CSV-EXACT-MODULO-PATHS.
+    """bin/merge_orthogonal_metrics.py — CSV-SCHEMA, then the gate recomputed.
 
-    Skipped — absent from per-module reference set. AF3/biophys/rosetta
-    streams require GPU resources that the per-module test node does not
-    provide; ``survivors_with_orthogonal_metrics.csv`` is not produced. Pin
-    activates once the reference set is extended (see
-    resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md §Orthogonal metrics
-    Coverage gap 3).
+    First produced on 2026-11-29: until then AF3_NOMSA_ON_SURVIVORS never
+    reached a GPU node in this harness, so this file did not exist and the
+    test was a placeholder that skipped.
+
+    Every metric here is measured on a prediction, so the values are sampled.
+    What the producer fixes is which flags gate: ``passes_orthogonal_filters``
+    is 1 exactly when no flag outside ``NON_GATING`` is present
+    (bin/merge_orthogonal_metrics.py:160-166), so AF3 and interface pLDDT are
+    informational. That is recomputed per row from the row's own flags.
     """
     rel = "orthogonal_metrics/survivors_with_orthogonal_metrics.csv"
     target = ref / rel
     if not target.exists():
-        pytest.skip(
-            f"absent from per-module reference set ({target}); "
-            "AF3/biophys/rosetta streams did not run on the per-module fixture."
-        )
-    compare_csv_exact_modulo_paths(
-        target, out / rel, path_normalizer,
+        pytest.skip(f"absent from per-module reference set ({target}).")
+    compare_csv_schema(target, out / rel, row_count="any").assert_passed()
+    check_csv_invariants(
+        out / rel,
+        allowed={"passes_orthogonal_filters": [0, 1]},
+        not_null=["mpnn_sequence", "passes_orthogonal_filters"],
+        unique=["mpnn_sequence"],
+        row_count="nonempty",
     ).assert_passed()
+
+    def gate(row):
+        flags = [f for f in (row["orthogonal_flags"] or "").split(",") if f]
+        return 0 if [f for f in flags if not f.startswith(mom.NON_GATING)] else 1
+
+    check_csv_recomputed(
+        out / rel, column="passes_orthogonal_filters", recompute=gate,
+    ).assert_passed()
+
+    # The informational flags must never be the reason a row fails.
+    with open(out / rel) as f:
+        for row in csv.DictReader(f):
+            flags = [x for x in (row["orthogonal_flags"] or "").split(",") if x]
+            if flags and all(x.startswith(mom.NON_GATING) for x in flags):
+                assert row["passes_orthogonal_filters"] == "1", (
+                    f"{row['mpnn_sequence']} carries only informational flags "
+                    f"{flags} and was still failed"
+                )

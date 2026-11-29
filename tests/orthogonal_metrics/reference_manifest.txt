@@ -9,3 +9,12 @@ negative_steering/cross_sequence_summary_with_interface_metrics.csv
 
 # ── Survivor manifest (input to AF3 / biophys / Rosetta) ─────────
 orthogonal_metrics/survivor_manifest.csv
+
+# ── Merged survivors table and the plots drawn from it ───────────
+# Added 2026-11-29. Until then AF3_NOMSA_ON_SURVIVORS never reached a GPU node
+# in the per-module harness (no partition reached Nextflow, then the `package`
+# helper was not on a task's PATH), so neither file existed and both tests were
+# placeholders that skipped. The per-survivor af3_nomsa/, biophysical/ and
+# rosetta/ summaries stay unpinned: the merged table carries all of them.
+orthogonal_metrics/survivors_with_orthogonal_metrics.csv
+plots/orthogonal_*.png
