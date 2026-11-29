@@ -91,5 +91,14 @@ From: rrp-test:dev
     The repository is bind-mounted rather than baked in, so the image does
     not go stale when a test changes.
 
-    The check_test_run tier is not runnable here. It needs
-    RECEPTOR_OUTPUT_ROOT pointing at a finished pipeline run.
+    The check_test_run tier needs finished pipeline output. 296 of its 298
+    tests read tests/<stage>/receptor_resurfacing_results/ in the bind-mounted
+    checkout, which the per-module harnesses populate:
+
+      ./tests/run_tests.sh --modules rfdiffusion rosetta_filtering \
+                                     proteinmpnn negative_steering \
+                                     orthogonal_metrics
+
+    The other 2, both in tests/characterization/test_preprocessing.py, use the
+    deprecated output_root fixture and are the only ones that read
+    RECEPTOR_OUTPUT_ROOT.
