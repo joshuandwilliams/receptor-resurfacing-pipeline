@@ -24,22 +24,38 @@ collecting nothing.
 | `check_test_run` | Needs a finished run tree | 298 | Pins output files from a fresh pipeline run against committed reference outputs. |
 
 ```bash
-# Mac — everything that can run without a cluster
+# Anywhere with Python, needing nothing but the `test` extra
 pytest -m logic
-
-# After a fresh pipeline run
-RECEPTOR_OUTPUT_ROOT=/path/to/fresh/run pytest -m check_test_run
-
-# Both
-pytest
 ```
 
-For HPC-tier tests, point the suite at a fresh run directory:
+### What the `check_test_run` tier actually needs
+
+**Not** `RECEPTOR_OUTPUT_ROOT` pointing at a finished whole-pipeline run. That
+variable feeds the `output_root` fixture, which is deprecated and which no
+live test in this tier uses. Setting it and running the tier skips all 298,
+measured on the cluster 2026-11-29.
+
+The live fixture is `stage_output_root`, and it wants a **per-stage** output
+directory inside the checkout, one per stage:
+
+    tests/rfdiffusion/receptor_resurfacing_results/
+    tests/rosetta_filtering/receptor_resurfacing_results/
+    tests/proteinmpnn/receptor_resurfacing_results/
+    tests/negative_steering/receptor_resurfacing_results/
+    tests/orthogonal_metrics/receptor_resurfacing_results/
+
+Each is produced by that stage's own harness on a cluster, then copied back:
 
 ```bash
-export RECEPTOR_OUTPUT_ROOT=/path/to/fresh/pipeline/run
+sbatch tests/rfdiffusion/run_test_rfdiffusion.slurm.sh
+# ... and the four others, then copy each
+# receptor_resurfacing_results/ into its tests/<stage>/ directory
 pytest -m check_test_run
 ```
+
+A stage whose directory is absent skips with a message naming the script that
+produces it. So a partial set is useful: running one stage's harness unlocks
+that stage's tests and leaves the rest skipping.
 
 ## Layout
 
