@@ -107,20 +107,25 @@ process EXTRACT_SURVIVOR_MANIFEST {
         [ -d "\$wd" ] || continue
 
         # Mirror the real script's _remap_canonical_pdb.  The cohort CSV
-        # stamps an absolute rep_canonical_pdb from whichever host built
-        # the fixture, so the reusable part is the tail after
-        # /runs/<seq_name>/.  It is not always cycle_0/<basename> — a
-        # steered representative sits at
-        # cycle_0/steered/<design>_s<seed>/prediction.pdb.
+        # stamps an absolute rep_canonical_pdb from wherever the run that
+        # produced it lived, so only the tail below the per-sequence
+        # directory is reusable here.  Cut at the LAST /<seq_name>/, which
+        # lands on the same tail in both of the shapes this stub sees:
+        #
+        #   .../runs/<name>/cycle_0/steered/<design>_s<seed>/prediction.pdb
+        #   .../<work hash>/<name>/cycle_0/canonical_prediction.pdb
+        #
+        # The first is a committed fixture, where the representative is a
+        # steered prediction several directories down, so the tail is not
+        # cycle_0/<basename>.  The second is what the upstream stubs write
+        # in a whole-pipeline -stub-run.  A path with no /<name>/ at all
+        # falls through unchanged and is skipped by the check below.
         #
         # Absolutise by prefixing \$PWD rather than with `readlink -f`,
         # which on BSD exits non-zero on a path whose leaf does not
         # exist.  Under `set -e` that made this stub Linux-only, and on
         # Linux it silently wrote paths to files that were never there.
-        case "\$canon_csv" in
-            */runs/"\$name"/*) rel="\${canon_csv#*/runs/"\$name"/}" ;;
-            *) continue ;;
-        esac
+        rel="\${canon_csv##*/"\$name"/}"
         canon="\$PWD/\$wd/\$rel"
         cif="\$PWD/\$wd/cycle_0/effector_template.cif"
         # The real script skips a row whose canonical PDB does not
