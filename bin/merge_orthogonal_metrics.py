@@ -18,8 +18,8 @@ Filter thresholds:
                           passes_orthogonal_filters (demoted 2026-04-28).
   --filter-sc-min         Rosetta Sc (>= passes).  Gating.
   --filter-bsa-min        FreeSASA BSA (Å², >= passes).  Gating.
-  --filter-plddt-min      Required but ignored.  No flag is emitted and
-                          passes_orthogonal_filters is unaffected.
+  --filter-plddt-min      Emits interface_plddt_below_min as a warning.
+                          It never gates, for the reason below.
 
 No row is ever dropped.  Every input row is written out, and
 passes_orthogonal_filters = 1 iff every NON-AF3 flag is absent.  The
@@ -130,14 +130,39 @@ def _apply_filters(
     elif bsa_val < bsa_min:
         flags.append(f"bsa_too_low:{bsa_val:.0f}")
 
-    # interface_plddt is intentionally NOT checked.  It is a Boltz-2
-    # confidence metric (pLDDT over interface residues), not an
-    # orthogonal one.  --filter-plddt-min stays required by the CLI so
-    # the Nextflow caller need not change, but it has no effect.
+    # interface_plddt — flagged, never gating.
+    #
+    # The reason is not that it is circular.  Negative steering pushes the
+    # prediction AWAY from the pose Boltz prefers and towards the designed
+    # one, so a design that needed heavy steering ends up further from
+    # Boltz's own first choice and its confidence goes DOWN, not up.
+    #
+    # Measured on the AVR-PikF campaign: d26_s1, the one design that gave
+    # AVR-PikF-dependent cell death in planta, required negative steering and
+    # had the lowest pLDDT of the ten infiltrated at 84.9, while ranking
+    # highest on shape complementarity and Rosetta binding energy.  Chapter 5
+    # records both, at nextflow-pipeline-max-effectors.qmd:310 and :318.
+    #
+    # A minimum threshold would therefore select against exactly the designs
+    # this pipeline exists to find.  The 0.75 default would have discarded the
+    # only working design in that cohort.
+    #
+    # It is still worth reporting.  The within-backbone sibling analysis in
+    # resurfacing-experiments found interface pLDDT the strongest
+    # discriminator of which sibling hits, at 88% accuracy
+    # (analyses/05-steerability-correlates/05-steerability-correlates.qmd:216).
+    # So it is emitted as a warning and left out of the gate.
+
+    plddt_val = _as_float(row.get("interface_plddt", ""))
+    if plddt_val is not None and plddt_val < plddt_min:
+        flags.append(f"interface_plddt_below_min:{plddt_val:.3f}")
 
     row["orthogonal_flags"] = ",".join(flags)
-    # Pass requires every non-AF3 flag to be absent.
-    gating_flags = [f for f in flags if not f.startswith("af3_nomsa")]
+    # Two prefixes are informational and never gate.  af3_nomsa is a second
+    # structure predictor disagreeing, and interface_plddt is Boltz's own
+    # confidence, which falls when steering works.  Everything else gates.
+    NON_GATING = ("af3_nomsa", "interface_plddt")
+    gating_flags = [f for f in flags if not f.startswith(NON_GATING)]
     passes = 1 if not gating_flags else 0
     row["passes_orthogonal_filters"] = str(passes)
 

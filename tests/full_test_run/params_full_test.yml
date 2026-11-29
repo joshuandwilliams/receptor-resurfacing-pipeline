@@ -49,7 +49,7 @@ hotspot: ""
 num_designs: 64
 rfdiff_iterations: 50
 rfdiff_checkpoint: "Complex_beta_ckpt.pt"
-min_hotspot_frac: 0.0
+min_design_region_contact_frac: 0.0
 rfdiff_contact_cutoff: 8.0
 add_potential: true
 rfdiff_guide_scale: 2

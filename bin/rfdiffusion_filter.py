@@ -117,9 +117,29 @@ def parse_args():
     parser.add_argument("--effector-chain", default="B")
     parser.add_argument("--rfdiff-contact-cutoff", type=float, default=8.0,
                         help="Cα–Cα distance cutoff in Å (default: 8.0)")
-    parser.add_argument("--min-hotspot-frac", type=float, default=0.0,
-                        help="Min fraction of contacts in design region (default: 0.0)")
-    return parser.parse_args()
+    # Renamed 2026-11-28.  The gate is the fraction of receptor-effector
+    # contacts whose receptor residue lies inside the design region.  It never
+    # read --hotspot, so the old name described something it did not do.
+    parser.add_argument("--min-design-region-contact-frac", type=float, default=None,
+                        help="Min fraction of contacts in the design region (default: 0.0)")
+    parser.add_argument("--min-hotspot-frac", type=float, default=None,
+                        help="Deprecated alias for --min-design-region-contact-frac")
+    args = parser.parse_args()
+
+    # The alias is honoured rather than ignored, because twenty committed
+    # params.yml files carry the old name and silently defaulting them to 0.0
+    # would turn a configured gate off without saying so.
+    deprecated = args.min_hotspot_frac
+    if deprecated is not None:
+        if args.min_design_region_contact_frac is not None:
+            parser.error("give --min-design-region-contact-frac or the "
+                         "deprecated --min-hotspot-frac, not both")
+        print("NOTE: --min-hotspot-frac is deprecated, use "
+              "--min-design-region-contact-frac", file=sys.stderr)
+        args.min_design_region_contact_frac = deprecated
+    if args.min_design_region_contact_frac is None:
+        args.min_design_region_contact_frac = 0.0
+    return args
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -772,7 +792,10 @@ def main():
             pass
         with open("filter_summary.json", "w") as f:
             json.dump({"n_total": 0, "n_passing": 0, "n_filtered": 0,
-                        "min_hotspot_frac": args.min_hotspot_frac,
+                        "min_design_region_contact_frac": args.min_design_region_contact_frac,
+            # Written alongside the new name so the 23 committed
+            # filter_summary.json files and any reader of them stay valid.
+            "min_hotspot_frac": args.min_design_region_contact_frac,
                         "mapping_sources": {}}, f, indent=2)
         sys.exit(0)
 
@@ -905,7 +928,7 @@ def main():
             input_rec_atoms, rec_atoms, resnum_map, fixed_residues,
             seg_descs_for_metrics, segment_info["per_region_atom_ranges"],
         )
-        passes = frac_in >= args.min_hotspot_frac if n_contacts > 0 else False
+        passes = frac_in >= args.min_design_region_contact_frac if n_contacts > 0 else False
 
         # Extract design-region Cα coords for inter-design clustering
         design_region_coords = []
@@ -991,7 +1014,10 @@ def main():
             "fixed_residues": sorted(fixed_residues),
             "hotspot_residues": sorted(hotspot_residues),
             "rfdiff_contact_cutoff": args.rfdiff_contact_cutoff,
-            "min_hotspot_frac": args.min_hotspot_frac,
+            "min_design_region_contact_frac": args.min_design_region_contact_frac,
+            # Written alongside the new name so the 23 committed
+            # filter_summary.json files and any reader of them stay valid.
+            "min_hotspot_frac": args.min_design_region_contact_frac,
         }, f, indent=2)
 
     with open("passing_designs.txt", "w") as f:
@@ -1003,7 +1029,10 @@ def main():
             "n_total": len(design_files),
             "n_passing": len(passing),
             "n_filtered": len(filtered),
-            "min_hotspot_frac": args.min_hotspot_frac,
+            "min_design_region_contact_frac": args.min_design_region_contact_frac,
+            # Written alongside the new name so the 23 committed
+            # filter_summary.json files and any reader of them stay valid.
+            "min_hotspot_frac": args.min_design_region_contact_frac,
             "filtered_designs": filtered,
             # How many designs got RFdiffusion's exact mapping and how many
             # fell back to the contig guess.  A cohort split between the two
@@ -1015,7 +1044,7 @@ def main():
         }, f, indent=2)
 
     print(f"\nFilter summary: {len(passing)}/{len(design_files)} designs pass "
-          f"(threshold: {args.min_hotspot_frac:.0%} contacts in design region)")
+          f"(threshold: {args.min_design_region_contact_frac:.0%} contacts in design region)")
 
     if not passing:
         print("WARNING: No designs passed the filter!", file=sys.stderr)
