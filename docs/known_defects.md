@@ -724,11 +724,24 @@ built rather than to anything in this repository's Python.
 
 # The per-module harnesses had never run from a clean checkout
 
-Measured 2026-11-29, by submitting all five. Four of the five failed, and the
-fifth passed while quietly dropping a whole stream. None of these is in the
-list above, because none of them is in the pipeline. They are in the harnesses
-that are supposed to exercise it, which is why the `check_test_run` tier's 298
-tests had never had a run tree to assert against.
+Measured 2026-11-29, by submitting all five twice. The first submission
+(jobs 25378050-25378053, 25378075) lost four of the five to the missing
+`containers` symlink and the racy launcher. The second (25379475-25379479,
+run serially so the launcher race could not recur) gave:
+
+| Job | Harness | `sacct` state | Elapsed |
+|---|---|---|---|
+| 25379475 | `rfdiffusion` | FAILED | 00:00:21 |
+| 25379476 | `rosetta_filtering` | COMPLETED | 00:03:19 |
+| 25379477 | `proteinmpnn` | COMPLETED | 00:05:04 |
+| 25379478 | `negative_steering` | FAILED | 00:00:19 |
+| 25379479 | `orthogonal_metrics` | deadlocked, cancelled | 00:14:33+ |
+
+So two completed, two failed in about 20 seconds, and one sat in a DAG
+deadlock. None of these is in the numbered list above, because none of them is
+in the pipeline. They are in the harnesses that are supposed to exercise it,
+which is why the `check_test_run` tier's 298 tests had never had a run tree to
+assert against.
 
 Five separate causes, each fixed in #66 or #67.
 
