@@ -44,10 +44,22 @@ mkdir -p "${NXF_HOME}" "${NXF_WORK}" "${NXF_TEMP}"
 
 # ── Nextflow binary ───────────────────────────────────────────────────────
 NEXTFLOW_BIN="${NXF_HOME}/nextflow"
-if [ ! -x "${NEXTFLOW_BIN}" ]; then
+# Extracted to a private temp file and moved into place, because rename is
+# atomic within a filesystem and a plain redirect is not.  The five per-module
+# harnesses share one NXF_HOME, so submitting them together had each writing
+# this file while the others tried to run it.  Two died with "Text file busy",
+# and one ran a half-written file, which is still chmod +x, so `[ ! -x ]`
+# passed, the truncated script did nothing and exited 0, and the harness
+# printed "Test finished" having run no pipeline at all.
+#
+# The size check is the second half.  An empty or truncated launcher is
+# executable and silently successful, so its presence is not evidence it works.
+if [ ! -s "${NEXTFLOW_BIN}" ] || [ "$(stat -c %s "${NEXTFLOW_BIN}" 2>/dev/null || echo 0)" -lt 1000000 ]; then
     echo "Extracting nextflow binary from container..."
-    singularity exec "${NEXTFLOW_IMG}" cat /usr/local/bin/nextflow > "${NEXTFLOW_BIN}"
-    chmod +x "${NEXTFLOW_BIN}"
+    _tmp="${NEXTFLOW_BIN}.$$"
+    singularity exec "${NEXTFLOW_IMG}" cat /usr/local/bin/nextflow > "${_tmp}"
+    chmod +x "${_tmp}"
+    mv -f "${_tmp}" "${NEXTFLOW_BIN}"
 fi
 
 # ── Seed plugin cache if needed ───────────────────────────────────────────
