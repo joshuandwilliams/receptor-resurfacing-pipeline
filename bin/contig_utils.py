@@ -164,6 +164,14 @@ def remap_segments_to_pdb(seg_descs, block_chain, pdb_path):
     Exits if the block references a chain with no atoms in the PDB.
     Passing such a contig through silently would make RFDiffusion fail
     later with a confusing "(<chain>, 1) is not in pdb file!" assertion.
+
+    Raises ValueError for a fixed residue number the chain cannot hold
+    under either reading.  The walk reads a number the PDB does not
+    contain as a 1-based position into the chain, which is what makes a
+    contig written against 1..N work on a structure numbered from 101.
+    A number outside 1..N is neither a residue in the PDB nor a position
+    in the chain, so it is a typo.  Walking it anyway collapsed it onto
+    the chain's first residue and kept a residue nobody asked for.
     """
     if block_chain is None:
         return seg_descs
@@ -199,6 +207,24 @@ def remap_segments_to_pdb(seg_descs, block_chain, pdb_path):
 
     if not needs_remap:
         return seg_descs
+
+    # The walk below reads an absent residue number as a 1-based position
+    # into the chain, so a number outside 1..pdb_total means nothing in
+    # either reading.
+    unreachable = [
+        f"{d[1]}{d[2]}-{d[3]}" if d[2] != d[3] else f"{d[1]}{d[2]}"
+        for d in seg_descs
+        if d[0] == "fixed" and not (1 <= d[2] <= d[3] <= pdb_total)
+    ]
+    if unreachable:
+        raise ValueError(
+            f"contig fixed segment(s) {', '.join(unreachable)} name residues "
+            f"chain '{block_chain}' does not have: the PDB holds "
+            f"{pdb_total} residues, numbered "
+            f"{pdb_res_sorted[0]}-{pdb_res_sorted[-1]}.  A residue number "
+            f"absent from the PDB is read as a position in the chain, and "
+            f"these are outside 1-{pdb_total}."
+        )
 
     resolved_denovo = _resolve_denovo_lengths(seg_descs, pdb_total)
 
@@ -245,7 +271,8 @@ def resolve_contigs(raw_contigs, pdb_path):
     Convert user-friendly contig notation into RFDiffusion-compatible format.
 
     Handles bare chain letters, single-residue shorthands and bare de novo
-    numbers.  Remaps fixed-segment residues to match actual PDB numbering.
+    numbers inside a block that names a chain.  Remaps fixed-segment
+    residues to match actual PDB numbering.
 
     Per-block parsing goes to :func:`parse_block_segments`.  The one
     exception is the bare-chain shortcut, which does a direct PDB lookup

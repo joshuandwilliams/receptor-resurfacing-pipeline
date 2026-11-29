@@ -67,7 +67,13 @@ def parse_args():
     parser.add_argument("--qc-metadata", required=True)
     parser.add_argument("--top-n", type=int, required=True)
     parser.add_argument("--output-dir", default=".")
-    return parser.parse_args()
+    args = parser.parse_args()
+    # A negative value is sliced as rows[:-n], which quietly selects
+    # all-but-n sequences and reports "Selected top -1: 2".  Zero stays
+    # legal, because a cohort selected down to nothing is a real request.
+    if args.top_n < 0:
+        parser.error(f"--top-n must be 0 or greater, got {args.top_n}")
+    return args
 
 
 def main():
@@ -77,7 +83,9 @@ def main():
 
     rows = []
     with open(args.qc_metadata) as f:
-        for row in csv.DictReader(f):
+        reader = csv.DictReader(f)
+        input_columns = list(reader.fieldnames or [])
+        for row in reader:
             rows.append(row)
 
     column = ranking_column(rows)
@@ -93,14 +101,21 @@ def main():
             print(f"WARNING: {src} not found")
 
     meta_path = os.path.join(args.output_dir, "top_metadata.csv")
+    # One schema whether or not anything was selected.  The empty branch used
+    # to write a hardcoded "design,seq,mpnn_score", so a reader indexing
+    # top_metadata.csv by column saw different columns on an empty cohort.
+    # The three-column fallback survives only for an input with no header at
+    # all, where there is no schema to carry through.
     if selected:
-        with open(meta_path, "w", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=selected[0].keys())
-            writer.writeheader()
-            writer.writerows(selected)
+        header = list(selected[0].keys())
+    elif input_columns:
+        header = input_columns
     else:
-        with open(meta_path, "w") as f:
-            f.write("design,seq,mpnn_score\n")
+        header = ["design", "seq", "mpnn_score"]
+    with open(meta_path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=header)
+        writer.writeheader()
+        writer.writerows(selected)
 
     with open(os.path.join(args.output_dir, "selection_report.txt"), "w") as f:
         f.write(f"MPNN Top-N Selection Report\n{'=' * 60}\n")
