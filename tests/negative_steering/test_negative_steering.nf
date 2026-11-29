@@ -349,10 +349,18 @@ workflow {
     // ── Cross-sequence aggregation ───────────────────────────────────
     per_sequence_workdirs_ch = all_workdirs_ch.collect()
     // No upstream MPNN stage in this per-module test → pass the
-    // NO_FILE sentinel (committed at tests/_NO_FILE).  The module
-    // checks the basename and skips the scored_metadata join, leaving
-    // corrected_receptor / designed_residues / native_residues blank
-    // in cross_sequence_summary.csv.
+    // NO_FILE sentinel, committed at tests/NO_FILE.  The module checks
+    // the basename against 'NO_FILE' and skips the scored_metadata
+    // join, leaving corrected_receptor / designed_residues /
+    // native_residues blank in cross_sequence_summary.csv.
+    //
+    // ${projectDir} is the entry script's directory, which for this
+    // harness is tests/negative_steering, so the sentinel is one level
+    // up. This read ${projectDir}/tests/_NO_FILE, which resolved to
+    // tests/negative_steering/tests/_NO_FILE and does not exist.
+    // Nextflow stages a path input by symlinking it and does not stat
+    // the target, so the task got a broken symlink named _NO_FILE and
+    // nothing complained.
     NEGSTEER_CROSS_SEQUENCE(
         per_sequence_workdirs_ch,
         // Phase 4: route through the typed CLI (cross_summary_v2.py
@@ -360,7 +368,7 @@ workflow {
         // entire bin/ directory so Nextflow content-hashes every
         // transitively-imported file.
         Channel.value(file("${projectDir}/bin")),
-        Channel.value(file("${projectDir}/tests/_NO_FILE"))
+        Channel.value(file("${projectDir}/../NO_FILE"))
     )
 
     // ── Diagnostic plots ─────────────────────────────────────────────
