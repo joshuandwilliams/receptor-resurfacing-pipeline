@@ -1,15 +1,18 @@
 # =============================================================================
-# pytest_runner.def — build the Apptainer image from the published Docker image.
+# pytest_runner.def — build the Apptainer image from the test Docker tarball.
 #
-#   cd /path/to/JoshW_Software/containers
+#   cd /tmp/jowillia
 #   apptainer build pytest_runner.img pytest_runner.def
 #
-# Run that on the software node, which has a route out. It pulls 826 MB from
-# Docker Hub and converts it. Nothing to copy across first, and no Docker
-# daemon involved: Apptainer speaks to the registry itself.
+# Run that on the software node. The login and submission nodes are airgapped,
+# which is why this bootstraps from a tarball sitting next to the def rather
+# than from a registry.
 #
-# Same pattern as ../negative_steering/image/negsteer.def, which also
-# bootstraps from a Docker image rather than assembling the stack in %post.
+# Same route as ../negative_steering/testing/negsteer-test.img, whose recorded
+# deffile is `bootstrap: docker-archive / from: /work/negsteer-test.tar`.
+#
+# From: is a bare filename, so it resolves against the directory you build in.
+# Put rrp-test_0.4.0.tar beside this file.
 #
 # -----------------------------------------------------------------------------
 # WHAT IS ALREADY IN THE IMAGE
@@ -39,7 +42,7 @@
 #
 #   docker build --platform linux/amd64 -t joshuandwilliams/rrp-test:0.4.0 \
 #                -f containers/Dockerfile.test .
-#   docker push joshuandwilliams/rrp-test:0.4.0
+
 #
 # --platform matters. A build on an arm64 Mac without it produces an arm64
 # image, and Apptainer on an x86_64 node then has no matching manifest.
@@ -48,21 +51,22 @@
 # that produced a given test result stays fetchable.
 #
 # -----------------------------------------------------------------------------
-# IF THE SOFTWARE NODE CANNOT REACH DOCKER HUB
+# PRODUCING THE TARBALL
 #
-# On any machine that can, produce a tar and copy it here:
+# On any machine with Docker, from the repository root:
 #
-#   docker pull joshuandwilliams/rrp-test:0.4.0
+#   docker build --platform linux/amd64 -t joshuandwilliams/rrp-test:0.4.0 \
+#                -f containers/Dockerfile.test .
 #   docker save joshuandwilliams/rrp-test:0.4.0 -o rrp-test_0.4.0.tar
 #
-# then swap the two lines below for
+# then copy the tar to the directory you build in.
 #
-#   Bootstrap: docker-archive
-#   From: rrp-test_0.4.0.tar
+# --platform matters. A build on an arm64 Mac without it produces an arm64
+# image, and Apptainer on an x86_64 node then has no matching manifest. The
+# tarball for 0.4.0 is 849 MB and holds a linux/amd64 image.
 #
-# Both routes give the same image, because both resolve the same manifest.
-# That archive route is how negsteer-test.img was built: its recorded deffile
-# is `bootstrap: docker-archive / from: /work/negsteer-test.tar`.
+# Bump the tag with pyproject's version rather than overwriting, so an image
+# that produced a given test result stays identifiable.
 #
 # -----------------------------------------------------------------------------
 # REBUILD WHEN THE `test` EXTRA CHANGES
@@ -84,8 +88,8 @@
 # That drops coverage, so the fail_under ratchet is not enforced. Rebuild
 # instead when you want the gate.
 # -----------------------------------------------------------------------------
-Bootstrap: docker
-From: joshuandwilliams/rrp-test:0.4.0
+Bootstrap: docker-archive
+From: rrp-test_0.4.0.tar
 
 %labels
     Name        rrp-test
