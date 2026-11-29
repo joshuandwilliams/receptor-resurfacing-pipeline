@@ -864,3 +864,88 @@ the CI step added in the same change.
 It now cuts the CSV's `rep_canonical_pdb` at the last `/<seq_name>/`, which
 yields the right tail in both shapes, skips a row that does not resolve as the
 real script skips it, and fails outright on a manifest that resolves nothing.
+
+---
+
+# The `check_test_run` tier cannot pass, and 2026-11-29 is the first day that
+# could be measured
+
+All five per-module harnesses completed for the first time on 2026-11-29
+(jobs 25380116, 25380130, 25380153, 25380164, 25380212), so the 298 tests
+finally had output to read. Job 25380569 ran them:
+
+```
+121 failed, 151 passed, 26 skipped, 2262 deselected in 1301.02s
+```
+
+Not one failure is a missing file or a crash. Every one is a comparison
+against the committed reference set:
+
+| Strategy | Failures |
+|---|---|
+| CSV-EXACT | 63 |
+| JSON-MODULO-PATHS | 31 |
+| TEXT-EXACT | 11 |
+| PNG-PERCEPTUAL | 11 |
+| JSON-DEEP | 4 |
+| CSV-EXACT-MODULO-PATHS | 1 |
+
+## 117 of them are a stochastic pipeline compared with exact strategies
+
+`modules/rfdiffusion.nf:110-118` builds the RFdiffusion command line and
+passes no `inference.seed`. Grepping `seed` across `nextflow.config` and
+`modules/rfdiffusion.nf` finds one comment and no parameter. A diffusion model
+with no seed samples a different trajectory per run, so every per-design
+number downstream of it differs, and `rfdiffusion/rfdiffusion_metrics.json` is
+compared JSON-DEEP.
+
+ProteinMPNN is the same. The two `test_mpnn.py` failures are:
+
+```
+row 0, column 'design_region_score': reference=1.5131 actual=1.5017
+row 1, column 'design_region_score': reference=1.475  actual=1.4901
+```
+
+which is sampling drift of about 1%, against CSV-EXACT.
+
+Negative steering runs Boltz-2 over `negsteer_num_seeds = 3`. Two sequences,
+`design_3_seq_1` and `design_55_seq_1`, have `passing_summary.csv` with
+`reference=1 actual=0` rows. A sequence passing in one run and not the next is
+the ordinary variation that `n_pass` is path-agnostic about, not a regression.
+
+The 11 PNG-PERCEPTUAL failures are downstream of all of that: 8 are
+`SSIM below threshold` and 3 are `file size differs`.
+
+So these 117 cannot be fixed by changing the pipeline. Either the stages get
+seeded and the references regenerated, or the strategies stop being exact for
+anything a stochastic stage produces. 151 tests do pass, which are the ones
+asserting structure that the inputs fix rather than values a sampler chooses.
+
+## 4 of them are two committed fixtures from different pipeline versions
+
+These are real and are not about determinism. `tests/orthogonal_metrics/`
+carries both the input the harness runs on and the reference it is compared
+with, and the two disagree:
+
+| | Columns | Data rows |
+|---|---|---|
+| `data/negsteer_run/cross_sequence_summary.csv`, the input | 60 | 2 |
+| `example_output_files/.../cross_sequence_summary_with_interface_metrics.csv`, the reference | 67 | — |
+| what the run produced | 64 | — |
+
+The three columns the reference has and the run does not are
+`corrected_receptor`, `designed_residues` and `native_residues`.
+`NEGSTEER_INTERFACE_METRICS` passes its input's columns through and appends its
+own, so the input fixture predates those three being added to
+`cross_sequence_summary.csv` while the reference postdates it. Checked that
+this is not the `NO_FILE` change in #67: the negative-steering harness's own
+`cross_sequence_summary.csv` carries all three, at positions 14, 15 and 16 of
+63, over 10 rows.
+
+`survivor_manifest.csv` is the same mismatch by row count, `reference=10
+actual=2`, because the committed input holds two sequences and the reference
+was captured from a ten-sequence run.
+
+`tests/update_example_dataset.slurm.sh` is the tool for refreshing a reference
+set against the run its committed input actually produces. Doing that would
+close these 4 and leave the 117 exactly where they are.
