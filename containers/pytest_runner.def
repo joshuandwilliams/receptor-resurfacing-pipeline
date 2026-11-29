@@ -22,6 +22,26 @@
 #   apptainer build pytest_runner.img containers/pytest_runner.def
 #
 # -----------------------------------------------------------------------------
+# REBUILD THIS WHEN THE `test` EXTRA CHANGES
+#
+# The image's contents come from `.[test]` in pyproject.toml, so an image built
+# before a dependency was added will not have it.  That happened on
+# 2026-11-29: `pytest-cov` had been added to the extra, the image on the
+# cluster predated it, and since pyproject's `addopts` passes `--cov` on every
+# invocation, pytest exited before running a single test:
+#
+#   pytest: error: unrecognized arguments: --cov=bin --cov-report=lcov:lcov.info
+#
+# To run the suite against an image that is behind, override addopts rather
+# than editing pyproject:
+#
+#   singularity exec -B "$PWD:$PWD" --pwd "$PWD" pytest_runner.img \
+#       pytest -o addopts="-ra --strict-markers" -m logic
+#
+# That drops coverage, so the ratchet is not enforced.  Rebuild instead when
+# you want the gate.
+#
+# -----------------------------------------------------------------------------
 # WHAT CHANGED FROM THE PREVIOUS VERSION OF THIS FILE
 #
 # It used to build the image itself: an AlmaLinux 9 bootstrap from

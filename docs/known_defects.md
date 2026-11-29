@@ -690,3 +690,32 @@ Nothing breaks, because nothing opens the path and the validator only checks
 the string is non-empty. It costs a required parameter on every run and a
 dangling link in every install, which is how the install for this cluster came
 to have one until it was noticed on 2026-11-28.
+
+## The pytest image goes stale silently when the `test` extra changes
+
+`containers/pytest_runner.def`, `pyproject.toml`
+
+The image's contents come from `.[test]`, and `addopts` in `pyproject.toml`
+passes `--cov` on every invocation. So an image built before a dependency was
+added does not merely lack it. It fails before running a single test.
+
+Measured 2026-11-29. `pytest-cov` was added to the extra during this
+remediation, the image at `~/singularity/pytest/pytest_runner.img` predated
+it, and the first cluster run gave:
+
+```
+pytest: error: unrecognized arguments: --cov=bin
+        --cov-report=lcov:lcov.info --cov-report=term-missing:skip-covered
+```
+
+Nothing warns. The image carries no record of which extra it was built from,
+and `addopts` is applied before any test is collected, so the failure looks
+like a broken test run rather than a stale container.
+
+The workaround needs no rebuild and is in the def file:
+`pytest -o addopts="-ra --strict-markers"`. It drops coverage, so the ratchet
+is not enforced.
+
+Not fixed, because the fix is to stamp the image with the dependency set it
+was built from and check it at runtime, which is a change to how the image is
+built rather than to anything in this repository's Python.
