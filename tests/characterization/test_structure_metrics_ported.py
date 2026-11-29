@@ -32,13 +32,36 @@ if str(BIN) not in sys.path:
 import structure_metrics as sm  # noqa: E402
 
 
+def _candidate_pdbs() -> list[Path]:
+    """Every .pdb this checkout ships, by whichever route works here.
+
+    `git ls-files` is the fast path and respects what is tracked.  It returns
+    nothing outside a git checkout, and the deployed copy on the cluster is
+    made with `git archive`, which carries no `.git`.  That made all four
+    tests below fail there on 2026-11-29 with "no tracked multi-chain PDB
+    found", while passing on a developer machine.
+
+    So an empty result falls back to walking the tree.  The suite ships with
+    the pipeline and has to be runnable where the pipeline is installed.
+    """
+    try:
+        out = subprocess.run(["git", "ls-files", "*.pdb"], cwd=REPO,
+                             capture_output=True, text=True).stdout.split()
+    except OSError:
+        out = []                      # git not on PATH at all
+    if out:
+        return [REPO / rel for rel in out]
+    # Skip the directories a run leaves behind, which are gitignored and can
+    # hold thousands of PDBs.
+    skip = {".git", "work", "results", ".nextflow", "__pycache__"}
+    return sorted(p for p in REPO.rglob("*.pdb")
+                  if not skip & set(p.relative_to(REPO).parts))
+
+
 def _tracked_complexes(limit: int = 12) -> list[Path]:
-    """Tracked PDBs holding at least two chains, so they have an interface."""
-    out = subprocess.run(["git", "ls-files", "*.pdb"], cwd=REPO,
-                         capture_output=True, text=True).stdout.split()
+    """PDBs holding at least two chains, so they have an interface."""
     picked = []
-    for rel in out:
-        p = REPO / rel
+    for p in _candidate_pdbs():
         if not p.exists():
             continue
         chains = []
