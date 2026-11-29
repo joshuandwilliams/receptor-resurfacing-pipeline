@@ -474,28 +474,7 @@ So the stage that picks which sequences go forward ranks them on a quantity
 that barely varies, while the quantity that does vary sits unread in its
 input.
 
-Pinned by `tests/characterization/test_mpnn_select_top.py`, which asserts the
-sort key is `mpnn_score`, so a change to it is a deliberate change.
-
----
-
-# Design decisions that look like defects
-
-These are deliberate. They are listed so the next reader does not "fix" one.
-
-## `--filter-plddt-min` is required and has no effect
-
-`bin/merge_orthogonal_metrics.py:133-135`, `:154`
-
-`interface_pLDDT` is a Boltz-2 confidence metric, and negative steering
-optimises against Boltz-2. Gating on it would be scoring a prediction against
-itself, which is the opposite of an orthogonal check, so it is deliberately
-not checked. The flag stays `required=True` so the Nextflow caller does not
-have to change.
-
-The consequence is real. No `plddt` flag is ever emitted, and raising
-`--filter-plddt-min` to 0.99 changes nothing. Pinned by
-`test_orthogonal_merge_and_collect.py::test_interface_plddt_is_never_checked_and_its_threshold_is_dead`.
+The sort key was `mpnn_score`.
 
 ### Fixed by reading the column that varies
 
@@ -518,23 +497,82 @@ Pinned by a test whose cohort ranks completely differently under the two
 columns, asserting which sequences come out rather than only which column was
 chosen.
 
-## `--min-hotspot-frac` does not read the hotspot list
+---
 
-`bin/rfdiffusion_filter.py:811`, `:836`
+# Design decisions that look like defects
 
-The name is wrong rather than the code. `frac_in` is the fraction of all
-receptor-effector contacts whose receptor residue lies OUTSIDE the fixed set,
-which is to say inside the design region:
+These are deliberate. They are listed so the next reader does not "fix" one.
 
-```python
-n_in = sum(1 for c in contacts
-           if resnum_map.get(c[0], -1) >= 0
-           and resnum_map[c[0]] not in fixed_residues)
-```
+## interface pLDDT is flagged and never gates, and the old reason was wrong
 
-`hotspot_residues` is parsed from `--hotspot`, written into
-`rfdiffusion_metrics.json`, and never consulted by the gate. The default is
-`0.0`, so the gate never fires on the committed campaign either way.
+`bin/merge_orthogonal_metrics.py`
+
+**The reason this entry used to give was wrong.** It said gating on interface
+pLDDT would be circular, because the metric comes from the same model negative
+steering optimises against. That is not the mechanism.
+
+Steering pushes the prediction AWAY from the pose Boltz prefers and towards
+the designed one. Boltz has no notion of a "wrong" pose. To it the wrong
+pose is the best pose. So a design that needed heavy steering ends up further from
+Boltz's own first choice, and its confidence goes **down**, not up.
+
+**Measured.** On the AVR-PikF campaign d26_s1 was the only design giving
+effector-dependent cell death in planta. It required negative steering to
+reach the designed interface, and its pLDDT of 84.9 was the lowest of the ten
+infiltrated, while it ranked highest on shape complementarity (0.737) and
+Rosetta binding energy (-88.8 REU). Chapter 5 records both at
+`nextflow-pipeline-max-effectors.qmd:310` and `:318`.
+
+So a minimum threshold selects against exactly the designs this pipeline
+exists to find. The shipped `0.75` would have discarded the only working
+design in that cohort.
+
+### Changed 2026-11-28: it now warns
+
+It is worth reporting rather than ignoring. The within-backbone sibling
+analysis found interface pLDDT the strongest discriminator of which sibling
+hits, at 88% accuracy, with receptor RMSD second at 81%
+(`analyses/05-steerability-correlates/05-steerability-correlates.qmd:216`).
+
+`_apply_filters` now emits `interface_plddt_below_min:<value>` and the gate
+ignores it, the same treatment AF3 disagreement already gets. Two prefixes are
+non-gating, `af3_nomsa` and `interface_plddt`, and everything else gates.
+
+Pinned by `test_orthogonal_merge_and_collect.py::test_a_low_interface_plddt_is_flagged_but_does_not_gate`
+and `::test_gating_on_interface_plddt_would_discard_the_one_working_design`,
+which states d26_s1 as the case that proves it.
+
+## `--min-hotspot-frac` never read the hotspot list — RENAMED 2026-11-28
+
+`bin/rfdiffusion_filter.py`
+
+The name was wrong rather than the code. The gate is `frac_in`, the fraction
+of receptor-effector contacts whose receptor residue lies outside the fixed
+set, which is to say inside the design region. `hotspot_residues` is parsed
+from `--hotspot`, written into `rfdiffusion_metrics.json`, and never consulted
+by the gate.
+
+### Renamed, without breaking anything
+
+The flag is `--min-design-region-contact-frac` and the param is
+`min_design_region_contact_frac`.
+
+The rename had to be non-breaking, because **twenty committed `params.yml`
+files carry the old key and twenty-three committed `filter_summary.json` files
+carry the old JSON key**. A blind rename would have left every one of those
+params files silently falling back to `0.0`, turning a configured gate off
+without saying so. So:
+
+- the CLI keeps `--min-hotspot-frac` as a deprecated alias that warns and is
+  honoured
+- giving both at once is refused rather than silently preferring one
+- `validate_params` keeps a spec for the old name, so those files are
+  validated instead of reported as unknown and skipped
+- the JSON output writes **both** keys
+- `rfdiffusion_plots` reads either
+
+Pinned by `test_rfdiffusion_filter_main.py::test_the_old_flag_name_still_works`
+and `::test_giving_both_names_is_refused`.
 
 ## AF3 disagreement is flagged but does not gate
 
