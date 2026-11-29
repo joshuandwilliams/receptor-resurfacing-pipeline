@@ -103,8 +103,23 @@ pure function of its inputs.
 | `CSV-EXACT` | CSVs no sampler reaches | Header names + order; row count; row order; string columns byte-equal; numeric columns within `(abs=1e-6, rel=1e-9)`. NaN == NaN. |
 | `CSV-STRUCT` | As `CSV-EXACT`, where row order is not guaranteed | Rows sorted by a designated key column first. |
 | `JSON-DEEP` | JSONs no sampler reaches | Recursive structural compare; numerics within tolerance; lists positional unless flagged. |
-| `JSON-MODULO-PATHS` | As above, with absolute paths in values | `JSON-DEEP` after `canonicalize_workdir_paths` on string values. |
-| `CSV-EXACT-MODULO-PATHS` | As `CSV-EXACT`, with absolute paths in cells | `CSV-EXACT` after the same normalisation on non-numeric cells. |
+| `JSON-MODULO-PATHS` | No current caller | `JSON-DEEP` after `canonicalize_workdir_paths` on string values. |
+| `CSV-EXACT-MODULO-PATHS` | No current caller | `CSV-EXACT` after the same normalisation on non-numeric cells. |
+
+The two path-normalising variants had nine and one caller respectively before
+2026-11-30. Every one was a file holding predicted values, so normalising the
+paths inside it was never enough to make an exact comparison hold; those tests
+are on `JSON-SCHEMA` and `CSV-SCHEMA` now. Both remain for a file that carries
+absolute paths and no sampled values. `canonicalize_workdir_paths` itself is
+still in use, through `TEXT-MASKED` on `summary.txt`.
+
+As of 2026-11-30 the exact strategies have thirteen live callers:
+three `CSV-EXACT`, on `mpnn_cluster_counts.csv`, `qc_metadata.csv` and
+`sequence_metadata.csv`; and ten `TEXT-EXACT`, on the staged FASTAs, the
+effector template CIF, the true-interface residues, the MPNN corrected FASTA,
+the QC report and one representative top FASTA. Three more calls sit in
+`test_preprocessing.py` and `test_negsteer_cohort.py` behind skips, because
+neither file is in the reference set that would feed it.
 
 ### For files a sampler reaches
 
