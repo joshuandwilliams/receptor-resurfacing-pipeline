@@ -1241,7 +1241,10 @@ def main():
     designs = data.get("designs", [])
     global_design_residues = set(data.get("design_residues", []))
     fixed_residues = set(data.get("fixed_residues", []))
-    threshold = data.get("min_hotspot_frac", 0.0)
+    # Either key.  Runs before 2026-11-28 wrote only min_hotspot_frac, and
+    # 23 committed filter_summary.json files still carry it.
+    threshold = data.get("min_design_region_contact_frac",
+                         data.get("min_hotspot_frac", 0.0))
 
     if not designs:
         save_fallback_plots("No designs in metrics")

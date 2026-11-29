@@ -157,7 +157,7 @@ process RFDIFFUSION_FILTER {
     val  receptor_chain
     val  effector_chain
     val  rfdiff_contact_cutoff
-    val  min_hotspot_frac
+    val  min_design_region_contact_frac
     path filter_script
 
     output:
@@ -179,7 +179,7 @@ process RFDIFFUSION_FILTER {
             --receptor-chain ${receptor_chain} \\
             --effector-chain ${effector_chain} \\
             --rfdiff-contact-cutoff ${rfdiff_contact_cutoff} \\
-            --min-hotspot-frac ${min_hotspot_frac} \\
+            --min-design-region-contact-frac ${min_design_region_contact_frac} \\
             --trb-dir .
 
     # ─── Copy passing designs to a subdirectory for the output channel ────

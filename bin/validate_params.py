@@ -224,8 +224,13 @@ PARAM_SPECS: List[ParamSpec] = [
               "RFDiffusion denoising steps"),
     ParamSpec("rfdiff_checkpoint","non_empty_str", {},
               "checkpoint filename inside /opt/RFdiffusion/models/"),
+    ParamSpec("min_design_region_contact_frac","float_range", {"min": 0.0, "max": 1.0},
+              "min fraction of receptor-effector contacts inside the design region"),
+    # Deprecated 2026-11-28.  Kept as a spec rather than dropped, so the
+    # twenty committed params.yml files carrying it are validated rather than
+    # reported as unknown and skipped.
     ParamSpec("min_hotspot_frac","float_range", {"min": 0.0, "max": 1.0},
-              "min fraction of contacts inside design region"),
+              "deprecated alias for min_design_region_contact_frac"),
     ParamSpec("symmetry",      "choice", {"values": ["none", "C2", "C3", "C4", "C5", "C6"]},
               "RFDiffusion symmetry mode"),
     ParamSpec("order",         "int_range", {"min": 1, "max": 12},

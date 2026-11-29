@@ -85,7 +85,11 @@ params.hotspot            = ""     // User-supplied only; not auto-derived
 params.num_designs        = 10
 params.rfdiff_iterations  = 50
 params.rfdiff_checkpoint  = "Complex_beta_ckpt.pt" // Filename inside /opt/RFdiffusion/models/
-params.min_hotspot_frac   = 0.0     // Min fraction of contacts inside design region (0.0 = no filtering)
+// Renamed 2026-11-28 from min_hotspot_frac, which never read the hotspot
+// list.  The old name is still honoured so the twenty committed params.yml
+// files that carry it keep working rather than silently falling back to 0.0.
+params.min_hotspot_frac              = null
+params.min_design_region_contact_frac = params.min_hotspot_frac ?: 0.0
 params.symmetry                = "none"
 params.order                   = 1
 params.add_potential           = false       // Enable guiding potentials during diffusion
@@ -650,7 +654,7 @@ workflow MAIN_PIPELINE {
         params.receptor_chain,
         params.effector_chain,
         params.rfdiff_contact_cutoff,
-        params.min_hotspot_frac,
+        params.min_design_region_contact_frac,
         Channel.value(file("${projectDir}/bin/rfdiffusion_filter.py"))
     )
 

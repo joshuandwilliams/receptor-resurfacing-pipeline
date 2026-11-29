@@ -241,6 +241,9 @@ def rfdiffusion_metrics_json(
         "fixed_residues": list(fixed_residues),
         "design_residues": list(design_residues),
         "hotspot_residues": [],
+        # Both keys, matching what rfdiffusion_filter writes since
+        # 2026-11-28, so a reader of either is exercised.
+        "min_design_region_contact_frac": min_hotspot_frac,
         "min_hotspot_frac": min_hotspot_frac,
     }, indent=2))
     return path

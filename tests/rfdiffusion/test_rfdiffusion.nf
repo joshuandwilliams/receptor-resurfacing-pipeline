@@ -32,7 +32,7 @@ params.num_designs            = 8               // small number for fast test
 params.rfdiff_iterations      = 50
 params.rfdiff_checkpoint      = "Complex_beta_ckpt.pt"
 params.rfdiff_contact_cutoff  = 8.0
-params.min_hotspot_frac       = 0.0             // 0.0 = no filtering (test all designs pass)
+params.min_design_region_contact_frac = 0.0     // 0.0 = no filtering (test all designs pass)
 params.add_potential          = true
 params.rfdiff_guide_scale     = 2
 params.rfdiff_guide_decay     = "quadratic"
@@ -88,7 +88,7 @@ workflow {
         params.receptor_chain,
         params.effector_chain,
         params.rfdiff_contact_cutoff,
-        params.min_hotspot_frac,
+        params.min_design_region_contact_frac,
         Channel.value(file("${projectDir}/bin/rfdiffusion_filter.py"))
     )
 

@@ -78,7 +78,10 @@ rfdiff_iterations: 100                     # Diffusion denoising steps (50 for t
 rfdiff_checkpoint: "Complex_beta_ckpt.pt"  # Checkpoint filename in /opt/RFdiffusion/models/
                                            # Complex_beta_ckpt.pt is strongly preferred for PPI design.
                                            # Other options (Base_ckpt.pt, Complex_base_ckpt.pt) are rarely needed.
-min_hotspot_frac: 0.5      # Min fraction of effector contacts inside design region to keep a design (0.0 = no filter)
+min_design_region_contact_frac: 0.5   # Min fraction of receptor-effector contacts inside the
+                                      # design region to keep a design (0.0 = no filter).
+                                      # Renamed from min_hotspot_frac, which never read the
+                                      # hotspot list.  The old name still works.
 rfdiff_contact_cutoff: 8.0 # Cα–Cα distance cutoff (Å) for receptor–effector contact
                            # detection in rfdiffusion_filter.py.
 
