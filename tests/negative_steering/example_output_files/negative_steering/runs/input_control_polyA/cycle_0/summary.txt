@@ -1,10 +1,10 @@
 Boltz negative steering — summary
 =================================
-Ground truth:           /hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/data/input_complex.pdb
+Ground truth:           /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/data/input_complex.pdb
 Receptor chain (truth): A
 Effector chain (truth): C
 Contact cutoff:         4.5 Å (heavy-atom)
-Effector template used: yes
+Effector template used: no
 Steering mode:          mild
 Max mutations / design: 6
 Candidate pool size:    10
@@ -18,12 +18,12 @@ Initial wrong site:     23 residue(s)
 Protected (overlap):    6 residue(s)
 Candidate pool:         10 residue(s)
 
-Initial receptor_aligned_effector_rmsd: 36.212 Å
-Initial independent_receptor_rmsd:      14.535 Å
+Initial receptor_aligned_effector_rmsd: 36.203 Å
+Initial independent_receptor_rmsd:      14.536 Å
 Initial independent_effector_rmsd:      0.538 Å
 
 Best overall (any fold): 7.037 Å (design_00_s0)
-  delta_receptor_aligned_effector_rmsd: +29.175 Å
+  delta_receptor_aligned_effector_rmsd: +29.166 Å
   independent_receptor_rmsd:            12.332 Å  ⚠ receptor deformed
   independent_effector_rmsd:            1.000 Å
   wrong_jaccard:                        0.353 (12 of 23 shared with initial wrong site)

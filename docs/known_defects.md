@@ -867,8 +867,7 @@ real script skips it, and fails outright on a manifest that resolves nothing.
 
 ---
 
-# The `check_test_run` tier cannot pass, and 2026-11-29 is the first day that
-# could be measured
+# The `check_test_run` tier compared a sampled pipeline exactly — FIXED 2026-11-30
 
 All five per-module harnesses completed for the first time on 2026-11-29
 (jobs 25380116, 25380130, 25380153, 25380164, 25380212), so the 298 tests
@@ -878,54 +877,62 @@ finally had output to read. Job 25380569 ran them:
 121 failed, 151 passed, 26 skipped, 2262 deselected in 1301.02s
 ```
 
-Not one failure is a missing file or a crash. Every one is a comparison
-against the committed reference set:
+Not one failure was a missing file or a crash. All 121 were comparisons
+against the committed reference, and they split two ways.
 
-| Strategy | Failures |
-|---|---|
-| CSV-EXACT | 63 |
-| JSON-MODULO-PATHS | 31 |
-| TEXT-EXACT | 11 |
-| PNG-PERCEPTUAL | 11 |
-| JSON-DEEP | 4 |
-| CSV-EXACT-MODULO-PATHS | 1 |
-
-## 117 of them are a stochastic pipeline compared with exact strategies
+## 117 were a stochastic pipeline compared with exact strategies
 
 `modules/rfdiffusion.nf:110-118` builds the RFdiffusion command line and
-passes no `inference.seed`. Grepping `seed` across `nextflow.config` and
-`modules/rfdiffusion.nf` finds one comment and no parameter. A diffusion model
-with no seed samples a different trajectory per run, so every per-design
-number downstream of it differs, and `rfdiffusion/rfdiffusion_metrics.json` is
-compared JSON-DEEP.
+passes no `inference.seed`. Grepping `seed` across `nextflow.config` and that
+module finds one comment and no parameter. A diffusion model with no seed
+samples a different trajectory per run, so every per-design number downstream
+of it differs, and `rfdiffusion/rfdiffusion_metrics.json` was compared
+JSON-DEEP.
 
-ProteinMPNN is the same. The two `test_mpnn.py` failures are:
+ProteinMPNN was the same. The two `test_mpnn.py` failures were:
 
 ```
 row 0, column 'design_region_score': reference=1.5131 actual=1.5017
 row 1, column 'design_region_score': reference=1.475  actual=1.4901
 ```
 
-which is sampling drift of about 1%, against CSV-EXACT.
+about 1% sampling drift, against CSV-EXACT. Negative steering runs Boltz-2
+over `negsteer_num_seeds = 3`, and two sequences had `passing_summary.csv`
+with `reference=1 actual=0` rows, which is the ordinary variation `n_pass` is
+path-agnostic about. The 11 PNG-PERCEPTUAL failures were downstream of all of
+it.
 
-Negative steering runs Boltz-2 over `negsteer_num_seeds = 3`. Two sequences,
-`design_3_seq_1` and `design_55_seq_1`, have `passing_summary.csv` with
-`reference=1 actual=0` rows. A sequence passing in one run and not the next is
-the ordinary variation that `n_pass` is path-agnostic about, not a regression.
+**Fixed by testing what the inputs fix instead.** Only the three models are
+stochastic; every `bin/` script is a pure function of its inputs. So the tier
+now asserts three things about a sampled file, none of which needs the
+reference to hold a value:
 
-The 11 PNG-PERCEPTUAL failures are downstream of all of that: 8 are
-`SSIM below threshold` and 3 are `file size differs`.
+- its **shape**, against the reference: `CSV-SCHEMA` and `JSON-SCHEMA` pin
+  column names and order, column kinds, identity keys, and JSON keys and leaf
+  types. `TEXT-MASKED` pins a report line for line with its figures masked.
+- its **invariants**: `CSV-INVARIANT` checks ranges, allowed sets, non-null,
+  uniqueness and sort order.
+- its **arithmetic**, recomputed on this run's own numbers. `CSV-RECOMPUTED`,
+  or a hand-written rebuild, re-runs the producer's own rule and requires
+  agreement. `passes_filter` for both filters, the orthogonal gate, the MPNN
+  top-N selection, and the cohort summary's tier counts and row order are all
+  rebuilt this way, importing the rule from `bin/` rather than copying it.
 
-So these 117 cannot be fixed by changing the pipeline. Either the stages get
-seeded and the references regenerated, or the strategies stop being exact for
-anything a stochastic stage produces. 151 tests do pass, which are the ones
-asserting structure that the inputs fix rather than values a sampler chooses.
+Where only one column is sampled, `CSV-EXACT-EXCEPT` keeps every other cell
+pinned exactly; `scored_metadata.csv` is the case it was written for. Plots
+move to `PNG-RENDERED`: they decode, carry more than one colour, and match the
+reference's exact pixel dimensions, which `figsize` and `dpi` fix. All 26
+matched across two independent runs, and the smallest colour count was 264.
 
-## 4 of them are two committed fixtures from different pipeline versions
+`tests/characterization/README.md` has the full strategy table and how to
+choose one. `NON_GATING` in `bin/merge_orthogonal_metrics.py` was promoted
+from a local to a module constant so the test reads the producer's own value.
 
-These are real and are not about determinism. `tests/orthogonal_metrics/`
-carries both the input the harness runs on and the reference it is compared
-with, and the two disagree:
+## 4 were two committed fixtures from different pipeline versions
+
+Real, and not about determinism. `tests/orthogonal_metrics/` carried both the
+input the harness ran on and the reference it was compared with, and the two
+disagreed:
 
 | | Columns | Data rows |
 |---|---|---|
@@ -933,19 +940,56 @@ with, and the two disagree:
 | `example_output_files/.../cross_sequence_summary_with_interface_metrics.csv`, the reference | 67 | — |
 | what the run produced | 64 | — |
 
-The three columns the reference has and the run does not are
+The three columns the reference had and the run did not were
 `corrected_receptor`, `designed_residues` and `native_residues`.
-`NEGSTEER_INTERFACE_METRICS` passes its input's columns through and appends its
-own, so the input fixture predates those three being added to
-`cross_sequence_summary.csv` while the reference postdates it. Checked that
-this is not the `NO_FILE` change in #67: the negative-steering harness's own
-`cross_sequence_summary.csv` carries all three, at positions 14, 15 and 16 of
-63, over 10 rows.
+`NEGSTEER_INTERFACE_METRICS` passes its input's columns through and appends
+its own, so the input predated those three being added while the reference
+postdated it. Checked that this was not the `NO_FILE` change in #67: the
+negative-steering harness's own `cross_sequence_summary.csv` carries all three,
+at positions 14, 15 and 16 of 63, over 10 rows. `survivor_manifest.csv` was
+the same mismatch by row count, `reference=10 actual=2`.
 
-`survivor_manifest.csv` is the same mismatch by row count, `reference=10
-actual=2`, because the committed input holds two sequences and the reference
-was captured from a ten-sequence run.
+**Fixed by refreshing all five reference sets** with
+`tests/_update_example_dataset_impl.py`, from the 2026-11-29 harness runs. Two
+manifests changed with them:
 
-`tests/update_example_dataset.slurm.sh` is the tool for refreshing a reference
-set against the run its committed input actually produces. Doing that would
-close these 4 and leave the 117 exactly where they are.
+- `tests/negative_steering/reference_manifest.txt` no longer pins
+  `cycle_0/contamination_scratch/*.csv`. The engine writes those only for
+  candidates whose steered pose passes `ra_eff < rmsd_threshold`, so whether
+  any file exists is sampled, and a manifest line that matches nothing is a
+  hard error. After `rmsd_threshold` went from 6.0 to 5.0 (defect 9) no
+  candidate passed. No test read them; the verdict they feed is pinned through
+  `cycle_0/contaminated.json`.
+- `tests/orthogonal_metrics/reference_manifest.txt` now pins
+  `survivors_with_orthogonal_metrics.csv` and `plots/orthogonal_*.png`, which
+  exist for the first time now that AF3 runs.
+
+## What the refresh recorded about the engine swap
+
+The refreshed references carry three deliberate changes from the installed
+negative-steering engine, each confirmed against its source before being
+accepted rather than treated as drift:
+
+- `plan.json` gained `boltz_constraints_block`, written at
+  `bin/boltz2_negative_steering.py:2110` in the engine.
+- `summary.txt` now reads `Effector template used: no`. The engine's
+  `--effector-template` defaults to off, and its own help says the flag "was
+  on by default but the template never reached Boltz, so turning it on now is
+  a change of behaviour rather than a return to an old one".
+  `plan.json`'s `effector_template_cif` is `None` for all 10 sequences as a
+  result, and `cycle_0/effector_template.cif` is absent, so
+  `extract_survivor_manifest.py` skips a survivor on
+  `effector_template_missing` unless the flag is passed.
+- `rmsd_threshold` is 5.0, not the 6.0 the old reference carried, which is
+  defect 9 above.
+
+## Measured after the conversion
+
+```
+check_test_run:  277 passed, 21 skipped, 0 failed
+logic:         2333 passed,  8 skipped, coverage 100.00% of 9845 statements
+```
+
+The 21 skips are files the reference set does not carry, each naming which.
+`logic` gained 79 tests, the unit tests for the new strategies and the
+repository-root path rule.

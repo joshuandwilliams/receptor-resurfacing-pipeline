@@ -169,7 +169,3 @@ def numeric_tolerance() -> tuple[float, float]:
 def path_normalizer():
     return canonicalize_workdir_paths
 
-
-@pytest.fixture(scope="session")
-def ssim_threshold() -> float:
-    return 0.95

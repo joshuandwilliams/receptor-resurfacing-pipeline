@@ -1,0 +1,10 @@
+version: 1
+sequences:
+  - protein:
+      id: A
+      sequence: GLKQKIKIEVAMEGNNCRSKAKALVASTGGEDAVSSSLLKKEEGKEIWKITVVGYGIDPIKLISALRKKVGDAELLQVETMERL
+      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/d0/84dac39213f85e4fdfe7da0964de82/design_3_seq_1/cycle_0/reversions/rev_design_00_s2_s0/msa/chain_A.a3m
+  - protein:
+      id: B
+      sequence: AIDLSRERDPNFFDNADIPVPECFWFMFKNNVRQDAGTCYSSWKMDKKVGPNWVHIKSDDNCNLSGDFPPGWIVLGKKRPGF
+      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/d0/84dac39213f85e4fdfe7da0964de82/design_3_seq_1/cycle_0/reversions/rev_design_00_s2_s0/msa/chain_B.a3m

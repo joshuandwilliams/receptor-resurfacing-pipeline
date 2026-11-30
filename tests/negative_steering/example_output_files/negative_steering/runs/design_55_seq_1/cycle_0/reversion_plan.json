@@ -1,87 +1,12 @@
 {
-  "workdir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0",
-  "n_contaminated": 4,
-  "n_unique_sequences": 3,
-  "n_staged": 9,
+  "workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0",
+  "n_contaminated": 3,
+  "n_unique_sequences": 2,
+  "n_staged": 6,
   "num_seeds": 3,
   "pred_receptor_chain": "A",
   "pred_effector_chain": "B",
   "entries": [
-    {
-      "label": "design_02_s1",
-      "all_labels": [
-        "design_02_s1"
-      ],
-      "all_label_seeds": [
-        {
-          "label": "design_02_s1",
-          "seed_index": 1
-        }
-      ],
-      "safe_name": "rev_design_02_s1_s0",
-      "rev_dir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_02_s1_s0",
-      "yaml": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_02_s1_s0/input.yaml",
-      "reverted_receptor_fasta": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_02_s1_s0/receptor.fasta",
-      "design_workdir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/steered/design_02_s1",
-      "positions_to_revert": [
-        32
-      ],
-      "n_reversions_applied": 1,
-      "sequence_hash": "51588376ffa6",
-      "sequence_group_idx": 0,
-      "seed_index": 0,
-      "boltz_seed": 100001
-    },
-    {
-      "label": "design_02_s1",
-      "all_labels": [
-        "design_02_s1"
-      ],
-      "all_label_seeds": [
-        {
-          "label": "design_02_s1",
-          "seed_index": 1
-        }
-      ],
-      "safe_name": "rev_design_02_s1_s1",
-      "rev_dir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_02_s1_s1",
-      "yaml": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_02_s1_s1/input.yaml",
-      "reverted_receptor_fasta": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_02_s1_s1/receptor.fasta",
-      "design_workdir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/steered/design_02_s1",
-      "positions_to_revert": [
-        32
-      ],
-      "n_reversions_applied": 1,
-      "sequence_hash": "51588376ffa6",
-      "sequence_group_idx": 0,
-      "seed_index": 1,
-      "boltz_seed": 100002
-    },
-    {
-      "label": "design_02_s1",
-      "all_labels": [
-        "design_02_s1"
-      ],
-      "all_label_seeds": [
-        {
-          "label": "design_02_s1",
-          "seed_index": 1
-        }
-      ],
-      "safe_name": "rev_design_02_s1_s2",
-      "rev_dir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_02_s1_s2",
-      "yaml": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_02_s1_s2/input.yaml",
-      "reverted_receptor_fasta": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_02_s1_s2/receptor.fasta",
-      "design_workdir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/steered/design_02_s1",
-      "positions_to_revert": [
-        32
-      ],
-      "n_reversions_applied": 1,
-      "sequence_hash": "51588376ffa6",
-      "sequence_group_idx": 0,
-      "seed_index": 2,
-      "boltz_seed": 100003
-    },
     {
       "label": "design_03_s0",
       "all_labels": [
@@ -94,19 +19,19 @@
         }
       ],
       "safe_name": "rev_design_03_s0_s0",
-      "rev_dir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s0",
-      "yaml": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s0/input.yaml",
-      "reverted_receptor_fasta": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s0/receptor.fasta",
-      "design_workdir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/steered/design_03_s0",
+      "rev_dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s0",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s0/input.yaml",
+      "reverted_receptor_fasta": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s0/receptor.fasta",
+      "design_workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/steered/design_03_s0",
       "positions_to_revert": [
         22,
         32
       ],
       "n_reversions_applied": 2,
       "sequence_hash": "23633727ef6a",
-      "sequence_group_idx": 1,
+      "sequence_group_idx": 0,
       "seed_index": 0,
-      "boltz_seed": 100004
+      "boltz_seed": 100001
     },
     {
       "label": "design_03_s0",
@@ -120,19 +45,19 @@
         }
       ],
       "safe_name": "rev_design_03_s0_s1",
-      "rev_dir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s1",
-      "yaml": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s1/input.yaml",
-      "reverted_receptor_fasta": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s1/receptor.fasta",
-      "design_workdir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/steered/design_03_s0",
+      "rev_dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s1",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s1/input.yaml",
+      "reverted_receptor_fasta": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s1/receptor.fasta",
+      "design_workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/steered/design_03_s0",
       "positions_to_revert": [
         22,
         32
       ],
       "n_reversions_applied": 2,
       "sequence_hash": "23633727ef6a",
-      "sequence_group_idx": 1,
+      "sequence_group_idx": 0,
       "seed_index": 1,
-      "boltz_seed": 100005
+      "boltz_seed": 100002
     },
     {
       "label": "design_03_s0",
@@ -146,19 +71,19 @@
         }
       ],
       "safe_name": "rev_design_03_s0_s2",
-      "rev_dir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s2",
-      "yaml": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s2/input.yaml",
-      "reverted_receptor_fasta": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s2/receptor.fasta",
-      "design_workdir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/steered/design_03_s0",
+      "rev_dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s2",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s2/input.yaml",
+      "reverted_receptor_fasta": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s0_s2/receptor.fasta",
+      "design_workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/steered/design_03_s0",
       "positions_to_revert": [
         22,
         32
       ],
       "n_reversions_applied": 2,
       "sequence_hash": "23633727ef6a",
-      "sequence_group_idx": 1,
+      "sequence_group_idx": 0,
       "seed_index": 2,
-      "boltz_seed": 100006
+      "boltz_seed": 100003
     },
     {
       "label": "design_03_s1",
@@ -177,18 +102,18 @@
         }
       ],
       "safe_name": "rev_design_03_s1_s0",
-      "rev_dir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s0",
-      "yaml": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s0/input.yaml",
-      "reverted_receptor_fasta": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s0/receptor.fasta",
-      "design_workdir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/steered/design_03_s1",
+      "rev_dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s0",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s0/input.yaml",
+      "reverted_receptor_fasta": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s0/receptor.fasta",
+      "design_workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/steered/design_03_s1",
       "positions_to_revert": [
         32
       ],
       "n_reversions_applied": 1,
       "sequence_hash": "9c8bc1da0510",
-      "sequence_group_idx": 2,
+      "sequence_group_idx": 1,
       "seed_index": 0,
-      "boltz_seed": 100007
+      "boltz_seed": 100004
     },
     {
       "label": "design_03_s1",
@@ -207,18 +132,18 @@
         }
       ],
       "safe_name": "rev_design_03_s1_s1",
-      "rev_dir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s1",
-      "yaml": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s1/input.yaml",
-      "reverted_receptor_fasta": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s1/receptor.fasta",
-      "design_workdir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/steered/design_03_s1",
+      "rev_dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s1",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s1/input.yaml",
+      "reverted_receptor_fasta": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s1/receptor.fasta",
+      "design_workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/steered/design_03_s1",
       "positions_to_revert": [
         32
       ],
       "n_reversions_applied": 1,
       "sequence_hash": "9c8bc1da0510",
-      "sequence_group_idx": 2,
+      "sequence_group_idx": 1,
       "seed_index": 1,
-      "boltz_seed": 100008
+      "boltz_seed": 100005
     },
     {
       "label": "design_03_s1",
@@ -237,18 +162,18 @@
         }
       ],
       "safe_name": "rev_design_03_s1_s2",
-      "rev_dir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s2",
-      "yaml": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s2/input.yaml",
-      "reverted_receptor_fasta": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s2/receptor.fasta",
-      "design_workdir": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/a7/c7732a27ca46ed2fd3e08daea31cab/design_55_seq_1/cycle_0/steered/design_03_s1",
+      "rev_dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s2",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s2/input.yaml",
+      "reverted_receptor_fasta": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/reversions/rev_design_03_s1_s2/receptor.fasta",
+      "design_workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/95/cf486e9ef16570372fdbf9bbc9381d/design_55_seq_1/cycle_0/steered/design_03_s1",
       "positions_to_revert": [
         32
       ],
       "n_reversions_applied": 1,
       "sequence_hash": "9c8bc1da0510",
-      "sequence_group_idx": 2,
+      "sequence_group_idx": 1,
       "seed_index": 2,
-      "boltz_seed": 100009
+      "boltz_seed": 100006
     }
   ]
 }

@@ -1,9 +1,25 @@
 """Stage 7 — Plots.
 
-Pins each PNG in the per-stage ``plots/`` directories with the default
-PNG-PERCEPTUAL strategy (``ssim_threshold=0.95``,
-``size_tolerance_pct=5.0``). Per-plot threshold overrides are deferred —
-the first HPC round-trip will surface which (if any) plots need them.
+Pins each PNG in the per-stage ``plots/`` directories with PNG-RENDERED: the
+file decodes, carries more than one colour, and has the reference's exact
+pixel dimensions.
+
+Not PNG-PERCEPTUAL, because every plot in this tier draws values a sampler
+chose. The first HPC round-trip, on 2026-11-29, measured it: against a
+reference from a different run, ``mpnn_score_distribution.png`` scored
+SSIM 0.8356 and ``rosetta_sc_histogram.png`` 0.9183, both below the 0.95
+threshold, with nothing wrong in either. Comparing pixels across runs would
+measure RFdiffusion, ProteinMPNN and Boltz-2 rather than the plot scripts, and
+refreshing the reference each time only hides that by comparing a file with
+itself.
+
+What the plot scripts do fix is the figure geometry, from ``figsize`` and
+``dpi``, and that a figure was drawn at all: a script that raised half way
+still leaves a single-colour canvas on disk. All 26 plots matched the
+reference's dimensions exactly across two independent runs, and the smallest
+colour count was 264, so both halves of this check have real force. The
+content of each plot is pinned upstream, through the CSV and JSON its data
+comes from.
 
 Each parametrised case carries an explicit ``stage`` field so the
 reference and output paths resolve under the per-module roots:
@@ -36,7 +52,7 @@ from pathlib import Path
 import pytest
 
 from tests.characterization.conftest import STAGE_ROOTS
-from tests.characterization.helpers.png_compare import compare_png_perceptual
+from tests.characterization.helpers.contract_compare import compare_png_rendered
 
 
 def _safe_repo_root() -> Path | None:
@@ -89,7 +105,7 @@ _PNGS = sorted(set(_PNGS_PRESENT) | set(_ORTHOGONAL_PLOTS_PLACEHOLDERS))
     ids=[f"{s}-{f}" for s, f in _PNGS],
 )
 def test_plot_from_plot_module(stage_reference_root, stage_output_root, stage, filename):
-    """matplotlib plot module (see filename prefix in module docstring) — PNG-PERCEPTUAL."""
+    """matplotlib plot module (see filename prefix in module docstring) — PNG-RENDERED."""
     ref_root = stage_reference_root(stage)
     rel = f"plots/{filename}"
     target = ref_root / rel
@@ -99,4 +115,4 @@ def test_plot_from_plot_module(stage_reference_root, stage_output_root, stage, f
             "the producer chain feeding this plot did not run on the per-module fixture."
         )
     out_root = stage_output_root(stage)
-    compare_png_perceptual(target, out_root / rel).assert_passed()
+    compare_png_rendered(target, out_root / rel).assert_passed()

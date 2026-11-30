@@ -42,6 +42,6 @@
     76,
     77
   ],
-  "pdb": "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/c2/f5a73c591f65ffd8610238d71086d6/input_control_scrambled/cycle_0/steered/design_00_s0/prediction.pdb",
+  "pdb": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/2d/2c5e1236cf5a1e79f3c2af0ce540d9/input_control_scrambled/cycle_0/steered/design_00_s0/prediction.pdb",
   "status": "ok"
 }

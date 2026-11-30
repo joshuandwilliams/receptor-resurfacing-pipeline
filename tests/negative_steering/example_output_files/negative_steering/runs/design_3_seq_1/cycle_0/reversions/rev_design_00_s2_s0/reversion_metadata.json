@@ -1,0 +1,83 @@
+{
+  "label": "design_00_s2",
+  "all_labels": [
+    "design_00_s2"
+  ],
+  "design_idx": 2,
+  "design_workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/d0/84dac39213f85e4fdfe7da0964de82/design_3_seq_1/cycle_0/steered/design_00_s2",
+  "steered_receptor_fasta": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/d0/84dac39213f85e4fdfe7da0964de82/design_3_seq_1/cycle_0/steered/design_00_s2/receptor.fasta",
+  "steered_prediction_pdb": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/d0/84dac39213f85e4fdfe7da0964de82/design_3_seq_1/cycle_0/steered/design_00_s2/prediction.pdb",
+  "reverted_receptor_fasta": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/d0/84dac39213f85e4fdfe7da0964de82/design_3_seq_1/cycle_0/reversions/rev_design_00_s2_s0/receptor.fasta",
+  "positions_to_revert": [
+    5,
+    32
+  ],
+  "applied_reversions": [
+    {
+      "pos1": 5,
+      "steered": "E",
+      "wild_type": "K"
+    },
+    {
+      "pos1": 32,
+      "steered": "R",
+      "wild_type": "D"
+    }
+  ],
+  "steered_ra_eff_vs_truth": 4.035,
+  "steered_contact_residues": [
+    3,
+    5,
+    32,
+    34,
+    35,
+    37,
+    38,
+    39,
+    49,
+    51,
+    53,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    84
+  ],
+  "cumulative_mutations": [
+    {
+      "pos1": 5,
+      "wt": "K",
+      "mut": "E"
+    },
+    {
+      "pos1": 7,
+      "wt": "V",
+      "mut": "K"
+    },
+    {
+      "pos1": 9,
+      "wt": "K",
+      "mut": "E"
+    },
+    {
+      "pos1": 22,
+      "wt": "M",
+      "mut": "K"
+    },
+    {
+      "pos1": 31,
+      "wt": "V",
+      "mut": "E"
+    },
+    {
+      "pos1": 32,
+      "wt": "D",
+      "mut": "R"
+    }
+  ],
+  "sequence_hash": "3be816e97df3",
+  "seed_index": 0
+}

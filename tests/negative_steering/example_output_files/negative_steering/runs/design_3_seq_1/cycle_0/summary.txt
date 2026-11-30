@@ -1,10 +1,10 @@
 Boltz negative steering — summary
 =================================
-Ground truth:           /hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/data/design_pdbs/design_3.pdb
+Ground truth:           /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/data/design_pdbs/design_3.pdb
 Receptor chain (truth): A
 Effector chain (truth): B
 Contact cutoff:         4.5 Å (heavy-atom)
-Effector template used: yes
+Effector template used: no
 Steering mode:          mild
 Max mutations / design: 6
 Candidate pool size:    10

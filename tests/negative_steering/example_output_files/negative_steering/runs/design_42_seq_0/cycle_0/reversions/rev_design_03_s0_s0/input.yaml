@@ -3,14 +3,8 @@ sequences:
   - protein:
       id: A
       sequence: GLKQKIVIKVAMEGNNCKSKARALVKSTGGEDAVSSSLLKTENGKSLWSITVVGYGIDPIKLISALRKKVGDAELLQVETIAES
-      msa: /hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/89/a5a83163a0e3271c25ae68262de0dc/design_42_seq_0/cycle_0/reversions/rev_design_03_s0_s0/msa/chain_A.a3m
+      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/0b/5ec4bab1c8c6b3da779c4d115a000c/design_42_seq_0/cycle_0/reversions/rev_design_03_s0_s0/msa/chain_A.a3m
   - protein:
       id: B
       sequence: AIDLSRERDPNFFDNADIPVPECFWFMFKNNVRQDAGTCYSSWKMDKKVGPNWVHIKSDDNCNLSGDFPPGWIVLGKKRPGF
-      msa: /hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/89/a5a83163a0e3271c25ae68262de0dc/design_42_seq_0/cycle_0/reversions/rev_design_03_s0_s0/msa/chain_B.a3m
-      templates:
-        - cif: /hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/negative_steering/work/89/a5a83163a0e3271c25ae68262de0dc/design_42_seq_0/cycle_0/effector_template.cif
-          chain_id: B
-          template_id: B
-          force: true
-          threshold: 1.0
+      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/0b/5ec4bab1c8c6b3da779c4d115a000c/design_42_seq_0/cycle_0/reversions/rev_design_03_s0_s0/msa/chain_B.a3m
