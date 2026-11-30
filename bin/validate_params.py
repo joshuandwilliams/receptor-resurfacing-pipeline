@@ -405,8 +405,6 @@ PARAM_SPECS: List[ParamSpec] = [
               "Singularity image path for Rosetta"),
     ParamSpec("boltz2_container",  "non_empty_str", {},
               "Singularity image path for Boltz2 negsteer"),
-    ParamSpec("colabfold_container","non_empty_str", {},
-              "Singularity image path for ColabFold"),
     ParamSpec("af3_package_id",    "regex",
               {"pattern": r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}"
                           r"-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"},

@@ -673,32 +673,42 @@ image.
 The count itself is a heavy-atom geometric criterion, N/O pairs within 3.5 A
 across the two chains, which the docstring states and attributes.
 
-## A ColabFold container is declared and never executed
+## A ColabFold container was declared and never executed — REMOVED 2026-11-30
 
-`nextflow.config:65`, `bin/validate_params.py:403`
+Was `nextflow.config:65`, `bin/validate_params.py:408-409`.
 
-`colabfold_container` is declared as a path and `validate_params` requires it
-to be a non-empty string. No process in `modules/`, `main.nf` or
-`resample_mpnn.nf` ever runs it. The only other mention is a comment at
-`main.nf:329` listing it among the containers declared in `nextflow.config`.
+`colabfold_container` was declared as a path and `validate_params` required
+it to be a non-empty string. No process in `modules/`, `main.nf` or
+`resample_mpnn.nf` ever ran it. The only other mention was a comment at
+`main.nf:333` listing it among the containers declared in `nextflow.config`.
 
-Rechecked 2026-11-29. The image does now exist, and the earlier note that it
-had never been built was out of date for one of two directories:
+The image did exist on the cluster, at
+`/jic/scratch/groups/Mark-Banfield/JoshW_Software/ColabFold/colabfold.img`
+(checked 2026-11-29: a real 12,762,120,192-byte image dated 18 Nov 2026, with
+its own `run_ColabFold.slurm.sh`, `run_ColabFold_search.slurm.sh` and help
+file). It was simply never wired into this pipeline.
 
-- `/hpc-home/jowillia/singularity/ColabFold/` holds `colabfold.def` and
-  nothing else, which is where the original note looked.
-- `/jic/scratch/groups/Mark-Banfield/JoshW_Software/ColabFold/colabfold.img`
-  is a real 12,762,120,192-byte image dated 18 Nov 2026, with its own
-  `run_ColabFold.slurm.sh`, `run_ColabFold_search.slurm.sh` and help file.
+**Why it was there at all.** `colabfold_container` predates this
+remediation — it is in the very first baseline commit, inherited rather than
+added. No design document names a reason. The closest evidence: it shares a
+container with Boltz
+(`Boltz1_Boltz2_Chai1_ColabFold/boltz2_negsteer.img`, per
+`resurfacing-experiments/notes/negsteer_notes/cluster_submission_guide.md:8-9`),
+and the separate `structure-prediction-benchmarking` repo runs a
+`colabfold_nomsa` variant alongside `boltz2`, `boltz2_msa` and others as one
+of several predictors in a comparison study
+(`structure-prediction-benchmarking/README.md:56`). That no-MSA mode is the
+same shape as the `af3_nomsa` stream this pipeline actually uses for P0-31
+orthogonal validation. So the parameter most likely started life as a planned
+second independent structure predictor alongside AF3, and was never built
+out — but that is an inference from the surrounding repos, not something any
+commit message or note states.
 
-So the image is available. What has not changed is that nothing in this
-repository runs it. `containers/colabfold.img` is not linked in the install at
-`JoshW_Software/receptor_resurfacing/`, and because no process opens the path
-and the validator only checks the string is non-empty, nothing notices.
-
-It costs a required parameter on every run. Whether to wire ColabFold in as a
-fourth orthogonal predictor, or to drop the parameter, is a decision about
-scope rather than a defect.
+**Decision 2026-11-30:** drop the parameter rather than build the stream.
+Removed from `nextflow.config`, `bin/validate_params.py`, the comment at
+`main.nf:333`, and the symlink instructions in `containers/README.md`.
+`containers/colabfold.img` was never linked at the `JoshW_Software/
+receptor_resurfacing/` install, so nothing there needed cleaning up.
 
 ## The pytest image goes stale silently when the `test` extra changes
 

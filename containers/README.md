@@ -82,7 +82,6 @@ ln -s "$IMAGES"/NextFlow/NextFlow.img                                           
 ln -s "$IMAGES"/HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2/HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.img     HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.img
 ln -s "$IMAGES"/Rosetta/Rosetta.img                                                                     Rosetta.img
 ln -s "$IMAGES"/Boltz1_Boltz2_Chai1_ColabFold/boltz2_negsteer.img                                       boltz2_negsteer.img
-ln -s "$IMAGES"/ColabFold/colabfold.img                                                                 colabfold.img
 ln -s "$IMAGES"/pytest/pytest_runner.img                                                                pytest_runner.img
 ln -s "$IMAGES"/jdk-17.0.2                                                                              jdk-17.0.2
 ```
@@ -95,7 +94,6 @@ Expected filenames (must match exactly):
 | `HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.img`| `params.rfdiff_container`          |
 | `Rosetta.img`                                | `params.rosetta_container`        |
 | `boltz2_negsteer.img`                        | `params.boltz2_container`         |
-| `colabfold.img`                              | `params.colabfold_container`      |
 | `pytest_runner.img`                          | characterisation test suite       |
 | `jdk-17.0.2`                                 | OpenJDK 17 (`JAVA_HOME` for Nextflow) |
 
