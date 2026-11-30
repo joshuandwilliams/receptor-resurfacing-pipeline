@@ -329,9 +329,9 @@ params.pose_solver_contig_design_region = ""
 params.stop_after_pose_solve            = false
 
 // ── Infrastructure ──────────────────────────────────────────────────────
-// All container paths (rfdiff_container, rosetta_container, boltz2_container,
-// colabfold_container) are declared in nextflow.config — single source of
-// truth across the main pipeline and per-module test scripts.
+// All container paths (rfdiff_container, rosetta_container, boltz2_container)
+// are declared in nextflow.config — single source of truth across the main
+// pipeline and per-module test scripts.
 //
 // Note: the boltz2_container image (boltz2_negsteer.img) provides the
 // Boltz-2 CLI plus pinned cuEquivariance CUDA kernels, numpy, BioPython,
