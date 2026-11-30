@@ -105,7 +105,9 @@ process AF3_SETUP_DB {
  *   seq_name              (e.g. "design_3_seq_1")
  *   receptor_seq          MPNN-designed receptor (post-reversion)
  *   effector_seq          native effector from ground truth
- *   effector_template_cif the same CIF Boltz used (reused from workdir)
+ *   effector_template_cif the same CIF Boltz used (reused from workdir),
+ *                         or bin/NO_FILE when --effector-template was not
+ *                         used -- chain B then gets no template, not Boltz's
  *   ground_truth_pdb      RFDiffusion reference, for downstream parse step
  *
  * The AF3 seed list is passed as a Groovy list param (params.af3_nomsa_seeds)
@@ -171,8 +173,21 @@ process AF3_NOMSA_ON_SURVIVORS {
     # bash performs no further expansion inside.
     python3 - <<'PYEOF' > input.json
 import json
-with open("${effector_template_cif}") as f:
-    effector_cif_text = f.read()
+import os
+
+# bin/extract_survivor_manifest.py stamps bin/NO_FILE's path when
+# plan.json carried no effector_template_cif -- expected now that
+# --effector-template defaults off in the negative-steering engine, not
+# a reason to template chain B from nothing.
+_eff_path = "${effector_template_cif}"
+templates_b = []
+if os.path.basename(_eff_path) != "NO_FILE":
+    with open(_eff_path) as f:
+        templates_b = [{
+            "mmcif": f.read(),
+            "queryIndices": [],
+            "templateIndices": [],
+        }]
 payload = {
     "name": "${seq_name}",
     "modelSeeds": ${seeds_json},
@@ -194,13 +209,7 @@ payload = {
                 "sequence": "${effector_seq}",
                 "unpairedMsa": "",
                 "pairedMsa": "",
-                "templates": [
-                    {
-                        "mmcif": effector_cif_text,
-                        "queryIndices": [],
-                        "templateIndices": [],
-                    }
-                ],
+                "templates": templates_b,
             }
         },
     ],

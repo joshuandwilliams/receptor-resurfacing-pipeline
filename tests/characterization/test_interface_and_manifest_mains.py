@@ -743,7 +743,8 @@ def test_a_stale_effector_template_is_remapped_through_the_workdir(monkeypatch, 
 @pytest.mark.parametrize("plan_extra,reason", [
     ({"ground_truth": None}, "ground_truth_missing"),
     ({"ground_truth": "/nowhere/truth.pdb"}, "ground_truth_missing"),
-    ({"effector_template_cif": None}, "effector_template_missing"),
+    # A named template that is not where plan.json says IS an anomaly:
+    # the engine wrote that path, so it should exist. Still dropped.
     ({"effector_template_cif": "/nowhere/eff.cif"}, "effector_template_missing"),
 ])
 def test_an_unresolvable_plan_path_drops_the_row_with_its_reason(
@@ -753,6 +754,28 @@ def test_an_unresolvable_plan_path_drops_the_row_with_its_reason(
     manifest = tmp_path / "manifest.csv"
     assert _run_esm(monkeypatch, tmp_path, in_csv, manifest) == 2
     assert f"{reason}: 1" in capsys.readouterr().out
+
+
+@pytest.mark.logic
+def test_no_effector_template_requested_keeps_the_row(monkeypatch, tmp_path, capsys):
+    """--effector-template defaults off, so plan.json carries no
+    effector_template_cif for every sequence unless it was passed. That is
+    the normal shape of plan.json now, not a reason to drop the survivor
+    from AF3, biophysical AND Rosetta scoring -- all three fan out from
+    this one manifest row.
+    """
+    row = _survivor(tmp_path, plan_extra={"effector_template_cif": None})
+    in_csv = _write_csv(tmp_path / "in.csv", list(row), [row])
+    manifest = tmp_path / "manifest.csv"
+    assert _run_esm(monkeypatch, tmp_path, in_csv, manifest) == 0
+
+    _header, rows = _read_csv(manifest)
+    assert [r["seq_name"] for r in rows] == ["design_1_seq_1"]
+    assert rows[0]["effector_template_cif_abs"] == str(esm._NO_FILE_SENTINEL)
+    assert Path(rows[0]["effector_template_cif_abs"]).is_file()
+    out = capsys.readouterr().out
+    assert "effector_template_not_requested: 1" in out
+    assert "Skipped:" not in out
 
 
 @pytest.mark.logic
