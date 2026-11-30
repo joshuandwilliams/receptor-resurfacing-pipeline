@@ -1,0 +1,9 @@
+# Sentinel for an optional per-row manifest field that the pipeline does
+# not treat as a failure. bin/extract_survivor_manifest.py writes this
+# file's absolute path into effector_template_cif_abs when plan.json's
+# effector_template_cif is unset — expected for every sequence now that
+# the negative-steering engine's --effector-template defaults off — so
+# the survivor is still kept and still reaches AF3, biophysical and
+# Rosetta. modules/negsteer_af3_nomsa.nf checks the staged file's
+# basename against NO_FILE and skips templating chain B rather than
+# reading this file's content, which is irrelevant; only the name is.

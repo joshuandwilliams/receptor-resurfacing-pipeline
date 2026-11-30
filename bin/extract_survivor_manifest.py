@@ -32,6 +32,16 @@ from typing import Dict, List, Optional
 # structure_metrics.get_chain_sequence, which reads THREE_TO_ONE from
 # contig_utils.py, so there is one three-to-one mapping in the repository.
 
+# nf-core-style sentinel (see bin/NO_FILE). --effector-template defaults off
+# in the negative-steering engine as of 2026-11-29, so plan.json's
+# effector_template_cif is unset for every sequence unless the flag was
+# passed. That is expected, not a reason to drop the survivor from AF3,
+# biophysical AND Rosetta scoring -- all three fan out from this one row.
+# Stamping this sentinel's path keeps the row, and
+# modules/negsteer_af3_nomsa.nf recognises the basename and skips
+# templating chain B instead of trying to read it.
+_NO_FILE_SENTINEL = Path(__file__).resolve().parent / "NO_FILE"
+
 
 def _extract_chain_seq(pdb_path: Path, chain_id: str) -> Optional[str]:
     """Read Cα sequence for a chain from a PDB file.
@@ -158,6 +168,10 @@ def main() -> int:
 
     out_rows: List[Dict[str, str]] = []
     skipped: Dict[str, int] = {}
+    # Counted but never a reason to drop a row -- see effector_template_cif
+    # handling below. Printed separately so it is not mistaken for the
+    # skip histogram, which the empty-manifest guard reads.
+    informational: Dict[str, int] = {}
 
     for row in rows:
         seq_name = row.get("mpnn_sequence", "")
@@ -220,12 +234,22 @@ def main() -> int:
 
         effector_template = plan.get("effector_template_cif")
         if not effector_template:
-            skipped["effector_template_missing"] = skipped.get("effector_template_missing", 0) + 1
-            continue
-        if not Path(effector_template).is_file():
-            # Effector template lives inside the workdir under cycle_0/;
-            # try the /runs/<seq>/ remap first, then a generic repo
-            # remap as a fallback.
+            # Not an error: --effector-template is off by default, so this
+            # is the expected shape of plan.json for every sequence unless
+            # the flag was passed. Kept counted and separate from the
+            # skip histogram below -- a row counted here still makes it
+            # into the manifest, with the NO_FILE sentinel in its place.
+            informational["effector_template_not_requested"] = (
+                informational.get("effector_template_not_requested", 0) + 1
+            )
+            effector_template = str(_NO_FILE_SENTINEL)
+        elif not Path(effector_template).is_file():
+            # The plan named a template but it is not where plan.json says.
+            # That is a real anomaly -- the engine wrote the path, so it
+            # should be on disk -- not the expected absent-by-default case
+            # above. Effector template lives inside the workdir under
+            # cycle_0/; try the /runs/<seq>/ remap first, then a generic
+            # repo remap as a fallback.
             remapped = _remap_canonical_pdb(effector_template, seq_name, workdir)
             if remapped is None:
                 remapped = _remap_repo_path(effector_template)
@@ -261,6 +285,10 @@ def main() -> int:
             writer.writerow(r)
 
     print(f"Manifest: {len(out_rows)} survivors written to {args.output_manifest}")
+    if informational:
+        print("Noted (row still written):")
+        for reason, n in sorted(informational.items()):
+            print(f"  {reason}: {n}")
     if skipped:
         print("Skipped:")
         for reason, n in sorted(skipped.items()):
