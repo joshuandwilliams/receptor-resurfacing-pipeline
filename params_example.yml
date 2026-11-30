@@ -57,9 +57,11 @@ receptor_chain: "A"
 effector_chain: "B"
 
 # ── RFDiffusion ───────────────────────────────────────────────────────
-# In modes 1-3, effector length in contigs is auto-derived — just use "B".
-# In mode 4, you can write "B1-123" explicitly or use "B" if the PDB
-# contains the effector chain.
+# In Branch A (two separate PDBs, docked by the pose solver) and Branch B
+# (one pre-docked complex, this file's mode), effector length in contigs is
+# auto-derived — just use "B". There is no third input shape in main.nf;
+# write "B1-123" explicitly only if you need the effector's own length
+# recorded for a reason beyond auto-derivation.
 contigs: "B A1-400/20-30/A426-435"
 hotspot: ""            # OPTIONAL RFDiffusion soft bias toward specific target residues.
                        # e.g. "B45,B67,B89" — RFDiffusion aims for these residues
@@ -163,7 +165,13 @@ pose_solver_contig_design_region: ""
 stop_after_pose_solve: false
 
 # ── Rosetta pre-validation physics filter ────────────────────────────
-sc_threshold: 0.62
+# 0.3, not Rosetta's own 0.62 default. RFdiffusion writes N/CA/C/O only, with
+# every de novo position labelled glycine, so this is scoring a backbone-only
+# interface, not a real one. At 0.62 every design in the one campaign that
+# measured this was rejected (Sc ran 0.444-0.611 across all 64); at 0.3 none
+# were. See docs/known_defects.md, "The shape-complementarity gate exists
+# twice, and the backbone one is inert".
+sc_threshold: 0.3
 stop_after_rosetta: false  # *** USEFUL DIAGNOSTIC TOOL ***
                            # Set true to halt after Sc filtering; inspect designs in ChimeraX
                            # before committing to the GPU-intensive negsteer stage.
@@ -340,13 +348,22 @@ af3_nomsa_seeds: [42, 123, 456]       # Match Boltz num_seeds=3.  AF3
                                       # modelSeeds JSON field.
 
 # Filter cascade thresholds.  Below-threshold survivors are flagged in
-# orthogonal_flags, not dropped (except af3_nomsa which is a hard drop).
+# orthogonal_flags.  Two of the four gate passes_orthogonal_filters (Sc, BSA);
+# interface pLDDT and af3_nomsa are informational only and never drop a
+# survivor -- see the two per-parameter notes below.
 orthogonal_filter_sc_min: 0.55        # Lawrence-Colman shape complementarity
 orthogonal_filter_bsa_min: 600        # Å² (Overath et al. 2025)
 orthogonal_filter_plddt_min: 0.75     # mean interface pLDDT
-orthogonal_filter_af3_ra_max: 5.0     # AF3-no-MSA ra_eff vs reference
-                                      # (MANDATORY filter — failing
-                                      # survivors dropped from wet-lab set)
+orthogonal_filter_af3_ra_max: 5.0     # AF3-no-MSA ra_eff vs reference.
+                                      # Informational only -- flagged, never
+                                      # gates passes_orthogonal_filters.
+                                      # Negative steering optimises against
+                                      # Boltz, so a second predictor
+                                      # disagreeing is a sanity-check
+                                      # warning, not a kill criterion. Gated
+                                      # until 2026-04-28; see
+                                      # bin/merge_orthogonal_metrics.py,
+                                      # NON_GATING.
 
 
 # ── Quality control ───────────────────────────────────────────────────

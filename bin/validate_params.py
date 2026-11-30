@@ -171,6 +171,21 @@ VALIDATORS = {
 }
 
 
+def _check_min_hotspot_frac_optional(v: Any) -> Optional[str]:
+    """min_hotspot_frac, None or a float in [0, 1].
+
+    main.nf sets params.min_hotspot_frac = null as its own default and reads
+    it only to build the fallback params.min_design_region_contact_frac =
+    params.min_hotspot_frac ?: 0.0 -- so a params.yml that correctly uses the
+    new name and never mentions this deprecated one leaves it null by
+    design, not by omission. A bare float_range spec does not accept None,
+    which made every params.yml written after the 2026-11-28 rename fail
+    validation over a parameter it was never supposed to set."""
+    if v is None:
+        return None
+    return _validate_float_range(v, {"min": 0.0, "max": 1.0})
+
+
 def _check_num_seeds_odd(v: Any) -> Optional[str]:
     """negsteer_num_seeds must be odd, and within 1..99.  An even seed
     count lets per-seed verdict majority votes tie, which breaks the
@@ -228,9 +243,14 @@ PARAM_SPECS: List[ParamSpec] = [
               "min fraction of receptor-effector contacts inside the design region"),
     # Deprecated 2026-11-28.  Kept as a spec rather than dropped, so the
     # twenty committed params.yml files carrying it are validated rather than
-    # reported as unknown and skipped.
-    ParamSpec("min_hotspot_frac","float_range", {"min": 0.0, "max": 1.0},
-              "deprecated alias for min_design_region_contact_frac"),
+    # reported as unknown and skipped.  main.nf always declares this key (it
+    # is the ?: fallback source for min_design_region_contact_frac above), so
+    # it is present as null in EVERY run's params dump, not just the twenty
+    # old files -- custom rather than float_range so None passes.
+    ParamSpec("min_hotspot_frac","custom", {"fn": _check_min_hotspot_frac_optional},
+              "deprecated alias for min_design_region_contact_frac; "
+              "None (the common case for a params.yml that never mentions it) "
+              "or a float in [0, 1]"),
     ParamSpec("symmetry",      "choice", {"values": ["none", "C2", "C3", "C4", "C5", "C6"]},
               "RFDiffusion symmetry mode"),
     ParamSpec("order",         "int_range", {"min": 1, "max": 12},

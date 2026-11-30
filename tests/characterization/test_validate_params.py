@@ -148,6 +148,30 @@ class TestNumSeedsOdd:
         assert err and "> max 99" in err
 
 
+@pytest.mark.logic
+class TestMinHotspotFracOptional:
+    """main.nf declares params.min_hotspot_frac = null unconditionally, as
+    the ?: fallback source for min_design_region_contact_frac, so it is
+    null in every params dump that does not set the deprecated name --
+    not only the twenty old files the spec comment says it is for."""
+
+    def test_none_is_fine(self):
+        assert vp._check_min_hotspot_frac_optional(None) is None
+
+    def test_a_value_in_range_is_fine(self):
+        assert vp._check_min_hotspot_frac_optional(0.5) is None
+        assert vp._check_min_hotspot_frac_optional(0.0) is None
+        assert vp._check_min_hotspot_frac_optional(1.0) is None
+
+    def test_out_of_range_is_rejected(self):
+        err = vp._check_min_hotspot_frac_optional(1.5)
+        assert err and "> max 1.0" in err
+
+    def test_wrong_type_is_rejected(self):
+        err = vp._check_min_hotspot_frac_optional("abc")
+        assert err and "expected number" in err
+
+
 # ── End-to-end ──────────────────────────────────────────────────────
 
 
