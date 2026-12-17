@@ -16,13 +16,14 @@
 #   diffusion_samples 1  one Boltz sample per seed
 #   controls off         the negative controls are a second cohort
 #
-# Paths assume the checkout at ~/receptor_design/receptor-resurfacing-pipeline.
-# Edit both if yours differs.
+# Paths assume the checkout at
+# ~/receptor_design/receptor-resurfacing-pipeline-rfd4, kept separate from the
+# pre-existing copy so the original stays intact. Edit both if yours differs.
 # ===========================================================================
 
 project_name: "rfd4_short_test"
-outdir: "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/full_test_run/results_rfd4_short"
-pdb_file: "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/full_test_run/af3_pikp1_native_avrpikf_complex.pdb"
+outdir: "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/results_rfd4_short"
+pdb_file: "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/af3_pikp1_native_avrpikf_complex.pdb"
 
 # ── Input geometry ───────────────────────────────────────────────────────
 # Unchanged from params_full_test.yml.  Written in this repository's
