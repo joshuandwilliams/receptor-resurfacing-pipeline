@@ -227,6 +227,10 @@ PARAM_SPECS: List[ParamSpec] = [
               "single chain letter"),
     ParamSpec("effector_chain","regex", {"pattern": r"[A-Za-z]"},
               "single chain letter"),
+    # Empty means "pick the chain carrying de novo segments", so the pattern
+    # admits the empty string as well as one letter.
+    ParamSpec("design_chain",  "regex", {"pattern": r"^[A-Za-z]?$"},
+              "chain to redesign, or empty to pick the de novo one"),
     ParamSpec("rfdiff_output_receptor_chain","regex",
               {"pattern": r"[A-Za-z]"}, "single chain letter"),
     ParamSpec("rfdiff_output_effector_chain","regex",
@@ -403,14 +407,6 @@ PARAM_SPECS: List[ParamSpec] = [
               "Singularity image path for Rosetta"),
     ParamSpec("boltz2_container",  "non_empty_str", {},
               "Singularity image path for Boltz2 negsteer"),
-    ParamSpec("af3_package_cmd",   "non_empty_str", {},
-              "the `package` helper itself, bare name or absolute path"),
-    ParamSpec("af3_model_dir",     "non_empty_str", {},
-              "directory containing af3.bin"),
-    ParamSpec("af3_db_v3",         "non_empty_str", {},
-              "AlphaFold 3 reference database root"),
-    ParamSpec("af2_data_dir",      "non_empty_str", {},
-              "AlphaFold 2 BFD + MGnify database root"),
 
     # ── Coverage gaps (specs TBD per threshold audit) ──────────────
     # Listed explicitly so the coverage report surfaces them, not just

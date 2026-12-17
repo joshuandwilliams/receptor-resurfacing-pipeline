@@ -41,7 +41,7 @@ stop_after_pose_solve: false
 
 # ── RFDiffusion ───────────────────────────────────────────────────────
 contigs: "A1-32/10-30/A50-68/10-10 B"
-design_chain: \"\"
+design_chain: ""
 rfd4_batch_size: 2
 hotspot: ""
 num_designs: 2
