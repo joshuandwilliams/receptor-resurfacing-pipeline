@@ -83,21 +83,11 @@ params.effector_seq       = null
 params.contigs            = null   // RFDiffusion contig string
 params.hotspot            = ""     // User-supplied only; not auto-derived
 params.num_designs        = 10
-params.rfdiff_iterations  = 50
-params.rfdiff_checkpoint  = "Complex_beta_ckpt.pt" // Filename inside /opt/RFdiffusion/models/
 // Renamed 2026-11-28 from min_hotspot_frac, which never read the hotspot
 // list.  The old name is still honoured so the twenty committed params.yml
 // files that carry it keep working rather than silently falling back to 0.0.
 params.min_hotspot_frac              = null
 params.min_design_region_contact_frac = params.min_hotspot_frac ?: 0.0
-params.symmetry                = "none"
-params.order                   = 1
-params.add_potential           = false       // Enable guiding potentials during diffusion
-params.rfdiff_guide_scale      = 2           // Global potential multiplier
-params.rfdiff_guide_decay      = "quadratic" // Weight decay schedule: constant | linear | quadratic | cubic
-params.rfdiff_interface_weight = 1.0         // interface_ncontacts weight (0 to disable)
-params.rfdiff_rog_weight       = 0.5         // monomer_ROG weight (0 to disable)
-params.rfdiff_rog_min_dist     = 5           // monomer_ROG minimum Rg floor (Å)
 
 // ── RFD4-Proteina ───────────────────────────────────────────────────────
 // num_designs above is shared: one RFD4 attempt yields one backbone and one
@@ -125,14 +115,9 @@ params.rfd4_recycle_strategy = "medium/front_loaded"  // RFD4's documented
                                       // preset for protein-protein interfaces
 
 // ── Rosetta pre-validation ──────────────────────────────────────────────
-params.sc_threshold       = 0.62   // Min shape complementarity to pass (Overath et al., 2025)
-params.stop_after_rosetta = false  // Stop pipeline after Rosetta Sc filtering; resume with -resume
 
 // ── ProteinMPNN ─────────────────────────────────────────────────────────
 params.num_seqs           = 8
-params.mpnn_sampling_temp = 0.25
-params.rm_aa              = "C"
-params.mpnn_top_n         = 0      // Select top N sequences by MPNN score for Boltz2 (0 = use all)
 
 // ── Boltz2 Negative Steering ────────────────────────────────────────────
 // The Boltz2 validation stage runs the negative-steering pipeline per
@@ -294,7 +279,6 @@ params.weighted_jaccard_pair_cutoff   = 8.0
 // AF3 seed list: matches Boltz's num_seeds=3 (the negative-steering
 // default).  AF3 does not expose a CLI for seed count on the NBI
 // build — seeds come via the modelSeeds JSON field.
-params.af3_nomsa_seeds = [42, 123, 456]
 
 // Filter cascade thresholds — first-pass, to be retuned after Task 8
 // AUROC (three-target cohort).  Per todo_list3 P0-31: below-threshold
@@ -304,12 +288,8 @@ params.af3_nomsa_seeds = [42, 123, 456]
 params.orthogonal_filter_sc_min     = 0.55   // Lawrence-Colman Sc
 params.orthogonal_filter_bsa_min    = 600    // Å² (Overath et al.)
 params.orthogonal_filter_plddt_min  = 0.75   // mean interface pLDDT
-params.orthogonal_filter_af3_ra_max = 5.0    // ra_eff threshold, informational
 
 // ── Quality control ─────────────────────────────────────────────────────
-params.max_poly_x         = 5
-params.min_pct_identity   = 0.0
-params.max_pct_identity   = 100.0
 
 // ── Pose Solver (Branch A docking) ──────────────────────────────────────
 // Constraint-driven rigid-body docking driven by user-supplied CA-CA
@@ -404,20 +384,6 @@ include { POSE_INTERFACE_METRICS               } from './modules/pose_solver'
 include { POSE_SOLVER_PLOTS                    } from './modules/pose_solver'
 include { BUILD_CONTIGS                        } from './modules/pose_solver'
 
-include { RFDIFFUSION                          } from './modules/rfdiffusion'
-include { RFDIFFUSION_FILTER                   } from './modules/rfdiffusion'
-include { RFDIFFUSION_PLOTS                    } from './modules/rfdiffusion'
-include { ROSETTA_SC                           } from './modules/rosetta_filtering'
-include { ROSETTA_FILTER                       } from './modules/rosetta_filtering'
-include { ROSETTA_FILTER_PLOTS                 } from './modules/rosetta_filtering'
-include { MPNN_FIXED_POSITIONS                 } from './modules/proteinmpnn'
-include { PROTEINMPNN                          } from './modules/proteinmpnn'
-include { SEQUENCE_CORRECTION                  } from './modules/proteinmpnn'
-include { SEQUENCE_QC                          } from './modules/proteinmpnn'
-include { MPNN_DESIGN_REGION_SCORE             } from './modules/proteinmpnn'
-include { MPNN_CLUSTER                         } from './modules/proteinmpnn'
-include { MPNN_SELECT_TOP                      } from './modules/proteinmpnn'
-include { MPNN_PLOTS                           } from './modules/proteinmpnn'
 include { NEGSTEER_DERIVE_INDICES               } from './modules/negative_steering'
 include { NEGSTEER_RUN_ONE                      } from './modules/negative_steering'
 include { NEGSTEER_CROSS_SEQUENCE               } from './modules/negative_steering'
@@ -427,10 +393,11 @@ include { NEGSTEER_CONTROLS                     } from './modules/negsteer_contr
 include { DERIVE_INPUT_INDICES                  } from './modules/negsteer_controls'
 include { NEGSTEER_INTERFACE_METRICS            } from './modules/negsteer_interface_metrics'
 include { EXTRACT_SURVIVOR_MANIFEST             } from './modules/negsteer_manifest'
-include { AF3_SETUP_DB                          } from './modules/negsteer_af3_nomsa'
-include { AF3_NOMSA_ON_SURVIVORS                } from './modules/negsteer_af3_nomsa'
-include { AF3_PARSE_OUTPUT                      } from './modules/negsteer_af3_nomsa'
 include { NEGSTEER_BIOPHYSICAL_METRICS          } from './modules/negsteer_biophysical_metrics'
+include { RFD4_PREP                            } from './modules/rfd4'
+include { RFD4_GENERATE                        } from './modules/rfd4'
+include { RFD4_FILTER                          } from './modules/rfd4'
+include { RFD4_INVERSE_FOLD                    } from './modules/rfd4'
 include { NEGSTEER_ROSETTA_METRICS              } from './modules/negsteer_rosetta_metrics'
 include { NEGSTEER_ORTHOGONAL_METRICS           } from './modules/negsteer_orthogonal_metrics'
 include { ORTHOG_PLOTS                          } from './modules/negsteer_orthogonal_metrics'
@@ -648,165 +615,72 @@ workflow MAIN_PIPELINE {
     receptor_start_pdb_ch = seqs_ch.map { it[2] }
 
     // =====================================================================
-    // Step 1: RFDiffusion
+    // Step 1: RFD4-Proteina design
     // =====================================================================
-    RFDIFFUSION(
+    // Replaces RFDiffusion, the Rosetta pre-validation filter and the whole
+    // ProteinMPNN block.  One attempt yields one backbone and one sequence
+    // together, so params.num_designs is rfd4-generate's num_replicates and
+    // the co-designed sequence is each design's seq_0.
+    RFD4_PREP(
         rfdiff_pdb_ch,
         contigs_ch,
         hotspot_ch,
-        params.num_designs,
-        params.rfdiff_iterations,
-        params.rfdiff_checkpoint,
-        params.add_potential,
-        params.rfdiff_guide_scale,
-        params.rfdiff_guide_decay,
-        params.rfdiff_interface_weight,
-        params.rfdiff_rog_weight,
-        params.rfdiff_rog_min_dist,
-        Channel.value(file("${projectDir}/bin/rfdiffusion_contigs.py"))
+        Channel.value(params.design_chain),
+        Channel.value(file("${projectDir}/bin/rfd4_prep.py")),
+        Channel.value(file("${projectDir}/bin/rfd4_spec.py")),
+        Channel.value(file("${projectDir}/bin/contig_spec.py"))
     )
 
-    RFDIFFUSION_FILTER(
-        RFDIFFUSION.out.design_pdbs,
-        // ifEmpty([]) so a run whose RFdiffusion wrote no .trb still reaches
-        // the filter.  It then falls back to guessing the de novo split, which
-        // docs/known_defects.md defect 7 shows is exact only when at most one
-        // segment carries a length range.
-        RFDIFFUSION.out.design_trbs.ifEmpty([]),
-        rfdiff_pdb_ch,
-        contigs_ch,
-        hotspot_ch,
+    RFD4_GENERATE(
+        RFD4_PREP.out.spec,
+        RFD4_PREP.out.cif,
+        params.num_designs,
+        params.rfd4_batch_size,
+        params.rfd4_metrics_tags,
+        params.rfd4_recycle_strategy
+    )
+
+    // RFD4 keeps the input chain id for any chain holding a preserved
+    // segment, so the designed and effector chains come out under the same
+    // ids the contig named them by.
+    RFD4_FILTER(
+        RFD4_GENERATE.out.designs.collect(),
         params.receptor_chain,
         params.effector_chain,
         params.rfdiff_contact_cutoff,
         params.min_design_region_contact_frac,
-        Channel.value(file("${projectDir}/bin/rfdiffusion_filter.py"))
-    )
-
-    design_pdbs_ch = RFDIFFUSION_FILTER.out.passing_pdbs.flatten()
-
-    RFDIFFUSION_PLOTS(
-        RFDIFFUSION_FILTER.out.metrics,
-        Channel.value(file("${projectDir}/bin/rfdiffusion_plots.py"))
+        Channel.value(file("${projectDir}/bin/rfd4_filter.py"))
     )
 
     // =====================================================================
-    // Step 2: Rosetta Pre-Validation Physics Filter
+    // Step 2: extra sequences per backbone
     // =====================================================================
-    // Run InterfaceAnalyzer on each split two-chain PDB from RFDiffusion
-    // to compute shape complementarity (Sc), dG_separated, and dSASA_int.
-    // Filter out designs with Sc below threshold before ProteinMPNN.
-    //
-    // Uses split PDBs (chain A = receptor, chain B = effector) so that
-    // InterfaceAnalyzer can identify the interface correctly.
+    // num_seqs counts sequences per design INCLUDING the co-designed one,
+    // so num_seqs = 1 means no inverse folding at all and every design
+    // carries only its seq_0.
+    if (params.num_seqs > 1) {
+        ifold_input_ch = RFD4_GENERATE.out.designs
+            .flatten()
+            .map { cif ->
+                def stem = cif.baseName.replaceAll(/_generated$/, '')
+                [stem, cif]
+            }
 
-    split_pdbs_ch = RFDIFFUSION_FILTER.out.split_pdbs.flatten()
-
-    ROSETTA_SC(
-        split_pdbs_ch
-    )
-
-    ROSETTA_FILTER(
-        ROSETTA_SC.out.pdb_and_scores.collect(),
-        params.sc_threshold,
-        Channel.value(file("${projectDir}/bin/rosetta_filter_collect.py"))
-    )
-
-    rosetta_passing_pdbs_ch = ROSETTA_FILTER.out.passing_pdbs.flatten()
-
-    ROSETTA_FILTER_PLOTS(
-        ROSETTA_FILTER.out.metrics,
-        Channel.value(file("${projectDir}/bin/rosetta_filter_plots.py"))
-    )
-
-    if (!params.stop_after_rosetta) {
-
-    // =====================================================================
-    // Step 3: ProteinMPNN
-    // =====================================================================
-    MPNN_FIXED_POSITIONS(
-        rosetta_passing_pdbs_ch,
-        receptor_seq_ch,
-        effector_seq_ch,
-        contigs_ch,
-        receptor_start_pdb_ch,
-        Channel.value(file("${projectDir}/bin/pipeline_correct_sequences.py"))
-    )
-
-    PROTEINMPNN(
-        MPNN_FIXED_POSITIONS.out.pdb_and_jsonl,
-        params.num_seqs,
-        params.mpnn_sampling_temp,
-        params.rm_aa
-    )
-
-    SEQUENCE_CORRECTION(
-        PROTEINMPNN.out.mpnn_results.collect(),
-        receptor_seq_ch,
-        effector_seq_ch,
-        contigs_ch,
-        params.num_designs,
-        params.num_seqs,
-        receptor_start_pdb_ch,
-        Channel.value(file("${projectDir}/bin/pipeline_correct_sequences.py"))
-    )
-
-    SEQUENCE_QC(
-        SEQUENCE_CORRECTION.out.af2_fastas,
-        SEQUENCE_CORRECTION.out.metadata_csv,
-        receptor_seq_ch,
-        params.max_poly_x,
-        params.min_pct_identity,
-        params.max_pct_identity,
-        Channel.value(file("${projectDir}/bin/mpnn_sequence_qc.py"))
-    )
-
-    // ── Design-region scoring ────────────────────────────────────────
-    design_pdbs_for_score = PROTEINMPNN.out.pdb_jsonl_mpnn.map { it[0] }.collect()
-    fixed_jsonls_ch       = PROTEINMPNN.out.pdb_jsonl_mpnn.map { it[1] }.collect()
-    mpnn_dirs_ch          = PROTEINMPNN.out.pdb_jsonl_mpnn.map { it[2] }.collect()
-
-    MPNN_DESIGN_REGION_SCORE(
-        SEQUENCE_QC.out.qc_metadata,
-        design_pdbs_for_score,
-        mpnn_dirs_ch,
-        fixed_jsonls_ch,
-        Channel.value(file("${projectDir}/bin/mpnn_design_region_score.py"))
-    )
-
-    // ── Sequence clustering ──────────────────────────────────────────
-    MPNN_CLUSTER(
-        MPNN_DESIGN_REGION_SCORE.out.scored_metadata,
-        Channel.value(file("${projectDir}/bin/mpnn_cluster_sequences.py"))
-    )
-
-    MPNN_PLOTS(
-        MPNN_DESIGN_REGION_SCORE.out.scored_metadata,
-        MPNN_CLUSTER.out.cluster_counts,
-        receptor_seq_ch,
-        contigs_ch,
-        Channel.value(file("${projectDir}/bin/mpnn_plots.py"))
-    )
-
-    // =====================================================================
-    // Step 3b: Select top MPNN sequences (if mpnn_top_n > 0)
-    // =====================================================================
-    if (params.mpnn_top_n > 0) {
-        MPNN_SELECT_TOP(
-            SEQUENCE_QC.out.qc_fastas,
-            MPNN_DESIGN_REGION_SCORE.out.scored_metadata,
-            params.mpnn_top_n,
-            Channel.value(file("${projectDir}/bin/mpnn_select_top.py"))
+        RFD4_INVERSE_FOLD(
+            ifold_input_ch,
+            params.num_seqs - 1,
+            params.receptor_chain,
+            params.effector_chain,
+            Channel.value(file("${projectDir}/bin/rfd4_filter.py"))
         )
-        mpnn_fastas_dir_ch = MPNN_SELECT_TOP.out.top_fastas
+
+        design_fastas_ch = RFD4_FILTER.out.fastas
+            .flatten()
+            .mix(RFD4_INVERSE_FOLD.out.fastas.flatten())
     } else {
-        mpnn_fastas_dir_ch = SEQUENCE_QC.out.qc_fastas
+        design_fastas_ch = RFD4_FILTER.out.fastas.flatten()
     }
-    // NOTE: the old `boltz2_metadata_ch` (MPNN_*.out.*_metadata) is not
-    // wired into the negative-steering stage. The metadata is still
-    // published to ${params.outdir}/sequences/ by the upstream MPNN
-    // processes; a future aggregation step will re-join it with the
-    // cross-sequence triage table by (design, seq) key.
+
 
     // =====================================================================
     // Step 4: Boltz2 Negative-Steering Validation (per MPNN sequence)
@@ -822,32 +696,34 @@ workflow MAIN_PIPELINE {
     //   (c) Indices map:    [design_stem, design_region, true_interface]
     //                       (produced by NEGSTEER_DERIVE_INDICES)
     //
-    // Only designs that produced MPNN FASTAs get their indices
-    // derived - if Rosetta filtered out a design, there is nothing
-    // downstream to negative-steer against, so we skip the derivation
-    // to save CPU.
+    // Indices are derived for every design rather than only for those
+    // carrying sequences.  Queue channels are single-consumer, so reading
+    // the FASTA stream twice to narrow the set silently dropped half the
+    // per-sequence runs; derivation is cheap and the keyed join below
+    // discards anything unmatched.
 
-    // -- 4a: FASTA stream [design_stem, seq_name, mpnn_fasta] --------
-    fasta_stream_ch = mpnn_fastas_dir_ch
-        .flatMap { fdir ->
-            fdir.listFiles()
-                .findAll { it.name.endsWith(".fasta") }
-                .collect { f ->
-                    // Expect MPNN's "design_<N>_seq_<M>.fasta" naming.
-                    // Filenames that do not match are filtered out a
-                    // step below so stray files do not poison the join.
-                    def stem = f.name.replaceAll(/\.fasta$/, '')
-                    def m = stem =~ /^(design_\d+)_seq_\d+$/
-                    def design_stem = m ? m[0][1] : null
-                    [design_stem, stem, f]
-                }
+    // -- 4a: FASTA stream [design_stem, seq_name, fasta] -------------
+    // design_fastas_ch is already a flat stream of files, because the
+    // sequences now arrive from two processes (seq_0 from RFD4_FILTER and
+    // the inverse-folding replicates from RFD4_INVERSE_FOLD) rather than
+    // from one published directory.
+    fasta_stream_ch = design_fastas_ch
+        .map { f ->
+            // "design_<N>_seq_<M>.fasta". Anything else is filtered out a
+            // step below so a stray file cannot poison the join.
+            def stem = f.name.replaceAll(/\.fasta$/, '')
+            def m = stem =~ /^(design_\d+)_seq_\d+$/
+            def design_stem = m ? m[0][1] : null
+            [design_stem, stem, f]
         }
         .filter { trip -> trip[0] != null }
 
     // -- 4b: Design-PDB map [design_stem, design_pdb] ----------------
-    // Keyed map across all RFDiffusion outputs.  Used both to feed
-    // index derivation and to join into the per-sequence tuple.
-    design_pdb_map_ch = RFDIFFUSION.out.design_pdbs
+    // The split PDBs, not RFD4's raw CIFs: negsteer takes a PDB as its
+    // --reference-pdb and assumes chain A is the designed chain and B the
+    // effector, which is what rfd4_filter writes. RFD4's own output keeps
+    // the input chain ids instead, A and C on this project's contigs.
+    design_pdb_map_ch = RFD4_FILTER.out.split_pdbs
         .flatten()
         .map { pdb -> [pdb.baseName, pdb] }   // "design_3" -> file
 
@@ -864,7 +740,7 @@ workflow MAIN_PIPELINE {
     // by the downstream .combine(by:0) join.
     NEGSTEER_DERIVE_INDICES(
         design_pdb_map_ch.map { stem, pdb -> pdb },
-        RFDIFFUSION_FILTER.out.metrics.first(),   // value-channel broadcast
+        RFD4_FILTER.out.metrics.first(),   // value-channel broadcast
         Channel.value(file("${projectDir}/bin/derive_design_region.py")),
         Channel.value(file("${projectDir}/bin/derive_true_interface.py"))
     )
@@ -1039,7 +915,11 @@ workflow MAIN_PIPELINE {
         // so Nextflow content-hashes every transitively-imported file.
         // Closes the indirect-import cache-busting gap.
         Channel.value(file("${projectDir}/bin")),
-        MPNN_DESIGN_REGION_SCORE.out.scored_metadata
+        // The per-sequence score table MPNN produced. RFD4 exposes no
+        // sequence likelihood of its own -- its seq_logits head is used
+        // only for a training loss and never written out -- so there is
+        // nothing to join here and the process takes its NO_FILE sentinel.
+        Channel.value(file("${projectDir}/bin/NO_FILE"))
     )
 
     // ── Step 4b: Diagnostic plots from cross_summary + per-sequence
@@ -1087,7 +967,6 @@ workflow MAIN_PIPELINE {
     //      ▼
     //   EXTRACT_SURVIVOR_MANIFEST                (per-survivor tuples)
     //      │
-    //      ├──→  AF3_SETUP_DB ──→ AF3_NOMSA_ON_SURVIVORS ──→ AF3_PARSE_OUTPUT
     //      ├──→  NEGSTEER_BIOPHYSICAL_METRICS                            (fan-out)
     //      └──→  NEGSTEER_ROSETTA_METRICS                                (fan-out)
     //      │
@@ -1124,29 +1003,6 @@ workflow MAIN_PIPELINE {
                 r.effector_seq,
             ]
         }
-
-    // ── AF3-no-MSA stream ─────────────────────────────────────────────
-    AF3_SETUP_DB()
-
-    af3_input_ch = manifest_records_ch.map { rec ->
-        tuple(
-            rec[0],              // seq_name
-            rec[4],              // receptor_seq
-            rec[5],              // effector_seq
-            file(rec[3]),        // effector_template_cif path
-            file(rec[2]),        // ground_truth_pdb path
-        )
-    }
-
-    AF3_NOMSA_ON_SURVIVORS(
-        af3_input_ch,
-        AF3_SETUP_DB.out.db_dir,
-        AF3_SETUP_DB.out.ready_flag,
-    )
-    AF3_PARSE_OUTPUT(
-        AF3_NOMSA_ON_SURVIVORS.out.prediction,
-        Channel.value(file("${projectDir}/bin/parse_af3_output.py")),
-    )
 
     // ── Biophysical stream ────────────────────────────────────────────
     biophysical_input_ch = manifest_records_ch.map { rec ->
@@ -1188,7 +1044,10 @@ workflow MAIN_PIPELINE {
         // than nothing — otherwise the merge would stall waiting on AF3.
         // The merge treats absent AF3 rows as the non-gating
         // af3_nomsa_missing flag, so survivors are kept regardless.
-        AF3_PARSE_OUTPUT.out.summary_csv.collect().ifEmpty([]),
+        // AF3 is gone from this branch. The merge already treated an
+        // absent AF3 stream as the non-gating af3_nomsa_missing flag, so
+        // an empty list is the state it was always written to handle.
+        [],
         NEGSTEER_BIOPHYSICAL_METRICS.out.summary_csv.collect(),
         NEGSTEER_ROSETTA_METRICS.out.summary_csv.collect(),
         Channel.value(file("${projectDir}/bin/merge_orthogonal_metrics.py"))
@@ -1214,7 +1073,6 @@ workflow MAIN_PIPELINE {
     //   and per-survivor AF3/biophysical/Rosetta artifacts under
     //   ${params.outdir}/orthogonal_metrics/{af3_nomsa,biophysical,rosetta}/<seq_name>/
 
-    } // end if (!params.stop_after_rosetta)
 }
 
 // ---------------------------------------------------------------------------
@@ -1504,20 +1362,6 @@ workflow NEGSTEER_ONLY {
                   r.effector_template_cif_abs, r.receptor_seq, r.effector_seq ]
             }
 
-        AF3_SETUP_DB()
-        af3_input_ch = manifest_records_ch.map { rec ->
-            tuple(rec[0], rec[4], rec[5], file(rec[3]), file(rec[2]))
-        }
-        AF3_NOMSA_ON_SURVIVORS(
-            af3_input_ch,
-            AF3_SETUP_DB.out.db_dir,
-            AF3_SETUP_DB.out.ready_flag,
-        )
-        AF3_PARSE_OUTPUT(
-            AF3_NOMSA_ON_SURVIVORS.out.prediction,
-            Channel.value(file("${projectDir}/bin/parse_af3_output.py")),
-        )
-
         biophysical_input_ch = manifest_records_ch.map { rec ->
             tuple(rec[0], file(rec[1]), file(rec[2]))
         }
@@ -1537,7 +1381,10 @@ workflow NEGSTEER_ONLY {
 
         NEGSTEER_ORTHOGONAL_METRICS(
             extended_csv_ch,
-            AF3_PARSE_OUTPUT.out.summary_csv.collect().ifEmpty([]),
+            // AF3 is gone from this branch. The merge already treated an
+        // absent AF3 stream as the non-gating af3_nomsa_missing flag, so
+        // an empty list is the state it was always written to handle.
+        [],
             NEGSTEER_BIOPHYSICAL_METRICS.out.summary_csv.collect(),
             NEGSTEER_ROSETTA_METRICS.out.summary_csv.collect(),
             Channel.value(file("${projectDir}/bin/merge_orthogonal_metrics.py"))

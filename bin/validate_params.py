@@ -235,10 +235,10 @@ PARAM_SPECS: List[ParamSpec] = [
     # ── RFDiffusion ─────────────────────────────────────────────────
     ParamSpec("num_designs",   "int_range", {"min": 1, "max": 10000},
               "RFDiffusion candidate count"),
-    ParamSpec("rfdiff_iterations","int_range", {"min": 1, "max": 200},
-              "RFDiffusion denoising steps"),
-    ParamSpec("rfdiff_checkpoint","non_empty_str", {},
-              "checkpoint filename inside /opt/RFdiffusion/models/"),
+    ParamSpec("min_hotspot_frac","custom", {"fn": _check_min_hotspot_frac_optional},
+              "deprecated alias for min_design_region_contact_frac; "
+              "None (the common case for a params.yml that never mentions it) "
+              "or a float in [0, 1]"),
     ParamSpec("min_design_region_contact_frac","float_range", {"min": 0.0, "max": 1.0},
               "min fraction of receptor-effector contacts inside the design region"),
     # Deprecated 2026-11-28.  Kept as a spec rather than dropped, so the
@@ -247,40 +247,12 @@ PARAM_SPECS: List[ParamSpec] = [
     # is the ?: fallback source for min_design_region_contact_frac above), so
     # it is present as null in EVERY run's params dump, not just the twenty
     # old files -- custom rather than float_range so None passes.
-    ParamSpec("min_hotspot_frac","custom", {"fn": _check_min_hotspot_frac_optional},
-              "deprecated alias for min_design_region_contact_frac; "
-              "None (the common case for a params.yml that never mentions it) "
-              "or a float in [0, 1]"),
-    ParamSpec("symmetry",      "choice", {"values": ["none", "C2", "C3", "C4", "C5", "C6"]},
-              "RFDiffusion symmetry mode"),
-    ParamSpec("order",         "int_range", {"min": 1, "max": 12},
-              "symmetry order"),
-    ParamSpec("add_potential", "bool", {},
-              "enable guiding potentials during diffusion"),
-    ParamSpec("rfdiff_guide_scale","float_range", {"min": 0.0, "max": 100.0},
-              "global potential multiplier"),
-    ParamSpec("rfdiff_guide_decay","choice",
-              {"values": ["constant", "linear", "quadratic", "cubic"]},
-              "weight decay schedule"),
-    ParamSpec("rfdiff_interface_weight","float_range", {"min": 0.0, "max": 100.0}),
-    ParamSpec("rfdiff_rog_weight","float_range", {"min": 0.0, "max": 100.0}),
-    ParamSpec("rfdiff_rog_min_dist","float_range", {"min": 0.0, "max": 50.0}),
 
     # ── Rosetta pre-MPNN filter ─────────────────────────────────────
-    ParamSpec("sc_threshold",  "float_range", {"min": 0.0, "max": 1.0},
-              "shape complementarity threshold"),
-    ParamSpec("stop_after_rosetta","bool", {},
-              "halt cleanly after Sc filtering"),
 
     # ── ProteinMPNN ─────────────────────────────────────────────────
     ParamSpec("num_seqs",      "int_range", {"min": 1, "max": 1000},
               "MPNN sequences per RFDiffusion design"),
-    ParamSpec("mpnn_sampling_temp","float_range", {"min": 0.0, "max": 5.0},
-              "MPNN sampling temperature"),
-    ParamSpec("rm_aa",         "regex", {"pattern": r"[ACDEFGHIKLMNPQRSTVWY]*"},
-              "amino acids to exclude (one-letter codes)"),
-    ParamSpec("mpnn_top_n",    "int_range", {"min": 0, "max": 100000},
-              "select top N by MPNN score (0 = all)"),
 
     # ── Negative steering — strategy ────────────────────────────────
     ParamSpec("negsteer_mode", "choice",
@@ -345,8 +317,6 @@ PARAM_SPECS: List[ParamSpec] = [
               "BSA threshold (Å²)"),
     ParamSpec("orthogonal_filter_plddt_min","float_range", {"min": 0.0, "max": 1.0},
               "interface pLDDT threshold (informational only after audit)"),
-    ParamSpec("orthogonal_filter_af3_ra_max","float_range", {"min": 0.0, "max": 20.0},
-              "AF3 ra_eff threshold"),
 
     # ── Interface metrics ───────────────────────────────────────────
     ParamSpec("interface_plddt_trim_threshold","float_range", {"min": 0.0, "max": 100.0}),
@@ -354,9 +324,6 @@ PARAM_SPECS: List[ParamSpec] = [
     ParamSpec("weighted_jaccard_pair_cutoff","float_range", {"min": 0.0, "max": 20.0}),
 
     # ── Sequence QC ─────────────────────────────────────────────────
-    ParamSpec("max_poly_x",    "int_range", {"min": 1, "max": 100}),
-    ParamSpec("min_pct_identity","float_range", {"min": 0.0, "max": 100.0}),
-    ParamSpec("max_pct_identity","float_range", {"min": 0.0, "max": 100.0}),
 
     # ── Pose Solver (Branch A docking) ──────────────────────────────
     ParamSpec("rfdiff_contact_cutoff","float_range", {"min": 0.0, "max": 30.0}),
@@ -415,8 +382,6 @@ PARAM_SPECS: List[ParamSpec] = [
     # Container / model-store paths are non_empty_str — existence is
     # checked by the workflow when the container is invoked, not here.
     ParamSpec("max_boltz2_parallel","int_range", {"min": 1, "max": 100}),
-    ParamSpec("max_af3_parallel","int_range", {"min": 1, "max": 100},
-              "maxForks cap for AF3_NOMSA_ON_SURVIVORS"),
     ParamSpec("rfdiff_container",  "non_empty_str", {},
               "Singularity image path for RFDiffusion + MPNN + scipy "
               "(used by RFDIFFUSION, POSE_SOLVE, POSE_SOLVER_PREPARE, "
@@ -438,10 +403,6 @@ PARAM_SPECS: List[ParamSpec] = [
               "Singularity image path for Rosetta"),
     ParamSpec("boltz2_container",  "non_empty_str", {},
               "Singularity image path for Boltz2 negsteer"),
-    ParamSpec("af3_package_id",    "regex",
-              {"pattern": r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}"
-                          r"-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"},
-              "NBI source-package UUID for AlphaFold 3"),
     ParamSpec("af3_package_cmd",   "non_empty_str", {},
               "the `package` helper itself, bare name or absolute path"),
     ParamSpec("af3_model_dir",     "non_empty_str", {},
@@ -460,7 +421,6 @@ PARAM_SPECS: List[ParamSpec] = [
     ParamSpec("effector_seq",           "any", {}, "auto-derived if blank"),
     ParamSpec("negsteer_protected_set_source", "any", {},
               "protected-set source mode — TODO spec"),
-    ParamSpec("af3_nomsa_seeds",        "any", {}, "list of 3 ints"),
 ]
 
 

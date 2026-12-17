@@ -29,7 +29,6 @@ for _p in (str(BIN), str(HERE)):
         sys.path.insert(0, _p)
 
 import merge_orthogonal_metrics as mom  # noqa: E402
-import rosetta_filter_collect as rfc  # noqa: E402
 
 PASSING = {
     "af3_nomsa_best_ra_eff": "2.0",
@@ -214,68 +213,4 @@ def test_no_matching_files_gives_an_empty_mapping(tmp_path):
 
 # ── The Rosetta score file ───────────────────────────────────────────
 
-@pytest.mark.logic
-def test_a_score_file_parses_to_header_and_rows(tmp_path):
-    p = tmp_path / "score.sc"
-    p.write_text(
-        "SEQUENCE: AAAA\n"
-        "SCORE: total_score sc_value dG_separated description\n"
-        "SCORE: -100.0 0.600 -40.0 design_0\n"
-        "SCORE: -110.0 0.650 -45.0 design_1\n")
-    header, rows = rfc.parse_rosetta_scorefile(p)
-    assert header[0] == "total_score"
-    assert len(rows) == 2
-    assert rows[1]["description"] == "design_1"
-    assert rows[0]["sc_value"] == "0.600"
 
-
-@pytest.mark.logic
-def test_a_short_row_pairs_only_what_is_present(tmp_path):
-    """Rosetta sometimes writes fewer fields than headers. zip stops at the
-    shorter of the two, which is deliberate: the alternative is pairing a
-    value with the wrong column name."""
-    p = tmp_path / "score.sc"
-    p.write_text(
-        "SCORE: total_score sc_value dG_separated description\n"
-        "SCORE: -100.0 0.600\n")
-    _header, rows = rfc.parse_rosetta_scorefile(p)
-    assert rows[0] == {"total_score": "-100.0", "sc_value": "0.600"}
-    assert "description" not in rows[0]
-
-
-@pytest.mark.logic
-def test_sequence_lines_are_skipped(tmp_path):
-    p = tmp_path / "score.sc"
-    p.write_text("SEQUENCE: AAAA\nSEQUENCE: BBBB\n"
-                 "SCORE: total_score description\nSCORE: -1.0 d0\n")
-    header, rows = rfc.parse_rosetta_scorefile(p)
-    assert header == ["total_score", "description"]
-    assert len(rows) == 1
-
-
-@pytest.mark.logic
-def test_a_file_with_only_a_header_has_no_rows(tmp_path):
-    p = tmp_path / "score.sc"
-    p.write_text("SCORE: total_score description\n")
-    header, rows = rfc.parse_rosetta_scorefile(p)
-    assert header == ["total_score", "description"]
-    assert rows == []
-
-
-@pytest.mark.logic
-@pytest.mark.parametrize("raw", ["", "NA", None, "not_a_number"])
-def test_an_unparsable_score_becomes_nan_not_zero(raw):
-    """nan fails every `< threshold` comparison downstream, so it cannot be
-    mistaken for a good score. 0.0 would read as a real measurement."""
-    import math
-    assert math.isnan(rfc.safe_float(raw))
-
-
-@pytest.mark.logic
-def test_a_real_score_is_read():
-    assert rfc.safe_float("-59.739") == pytest.approx(-59.739)
-
-
-@pytest.mark.logic
-def test_an_explicit_default_is_honoured():
-    assert rfc.safe_float("junk", default=0.0) == 0.0

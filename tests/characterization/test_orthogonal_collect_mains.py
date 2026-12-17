@@ -1,15 +1,10 @@
-"""Drive the Rosetta score collector and the orthogonal merge end to end.
+"""Drive the orthogonal merge end to end.
 
-`tests/characterization/test_orthogonal_merge_and_collect.py` covers the filter
-cascade, the float coercion and the score-file parser. What it leaves is
-`main()` for both: the four files the collector writes into its working
-directory, and the sixteen columns the merge appends.
-
-The two stages have opposite failure styles, and both are pinned here.
-
-The collector gates on shape complementarity and copies the winners into
-`passing/`. Its quiet failure is a design with no usable Sc being carried
-forward, so the nan path is asserted as a fail rather than as a pass.
+This file also covered the design-path Rosetta score collector, which the
+RFD4-Proteina swap deleted: that stage scored a polyvaline RFdiffusion
+backbone, and RFD4 emits all-atom structures with real sequences, so the
+gate it applied no longer describes anything. What is left is `main()` for
+the merge, and the sixteen columns it appends.
 
 The merge drops nothing. Every input row is written out, and a survivor with no
 summary CSV behind it comes out flagged `sc_missing,bsa_missing` and gated,
@@ -32,7 +27,6 @@ for _p in (str(BIN), str(HERE)):
         sys.path.insert(0, _p)
 
 import merge_orthogonal_metrics as mom  # noqa: E402
-import rosetta_filter_collect as rfc  # noqa: E402
 
 
 def _write_csv(path: Path, fieldnames, rows) -> Path:
@@ -67,224 +61,12 @@ def _score_file(score_dir: Path, stem: str, values: str,
     return p
 
 
-def _run_rfc(monkeypatch, cwd: Path, score_dir: Path, pdb_dir: Path,
-             *, sc_threshold: float = 0.62) -> int:
-    """Run the collector in `cwd`, which is where it writes its four outputs."""
-    monkeypatch.chdir(cwd)
-    monkeypatch.setattr(sys, "argv", [
-        "rosetta_filter_collect.py",
-        "--score-dir", str(score_dir),
-        "--pdb-dir", str(pdb_dir),
-        "--sc-threshold", str(sc_threshold),
-    ])
-    try:
-        rfc.main()
-    except SystemExit as e:
-        return int(e.code or 0)
-    return 0
-
-
 def _collector_outputs(cwd: Path):
     metrics = json.loads((cwd / "rosetta_filter_metrics.json").read_text())
     summary = json.loads((cwd / "rosetta_filter_summary.json").read_text())
     passing = [ln for ln in
                (cwd / "rosetta_passing_designs.txt").read_text().splitlines() if ln]
     return metrics, summary, passing
-
-
-@pytest.mark.logic
-def test_one_design_collects_into_one_fully_known_metrics_entry(monkeypatch, tmp_path):
-    """Every field is a rounding of a value written into the score file, at
-    the per-column precision the committed rosetta_filter_metrics.json
-    carries. nres_int is an int rather than a float because the downstream
-    plots label it as a residue count."""
-    scores, pdbs, cwd = tmp_path / "s", tmp_path / "p", tmp_path / "work"
-    cwd.mkdir()
-    _score_file(scores, "design_0",
-                "0.70001 -45.6789 1234.56 -3.69876 0.65432 3.44 27 design_0")
-    pdbs.mkdir()
-    (pdbs / "design_0.pdb").write_text("ATOM  design 0\n")
-
-    assert _run_rfc(monkeypatch, cwd, scores, pdbs) == 0
-    metrics, summary, passing = _collector_outputs(cwd)
-
-    assert metrics["sc_threshold"] == 0.62
-    assert metrics["designs"] == [{
-        "design": "design_0.pdb",
-        "design_stem": "design_0",
-        "sc_value": 0.7,
-        "dG_separated": -45.679,
-        "dSASA_int": 1234.6,
-        "dG_dSASA_density": -3.6988,
-        "packstat": 0.6543,
-        "delta_unsatHbonds": 3.4,
-        "nres_int": 27,
-        "passes_filter": True,
-    }]
-    assert passing == ["design_0.pdb"]
-    assert summary == {"n_total": 1, "n_passing": 1, "n_filtered": 0,
-                       "sc_threshold": 0.62, "filtered_designs": []}
-    assert (cwd / "passing" / "design_0.pdb").read_text() == "ATOM  design 0\n"
-
-
-@pytest.mark.logic
-@pytest.mark.parametrize("sc,passes", [
-    ("0.619", False), ("0.62", True), ("0.621", True),
-])
-def test_the_sc_threshold_is_not_strict_so_the_boundary_passes(
-        monkeypatch, tmp_path, sc, passes):
-    """The comparison is `sc_value >= threshold`, so a design sitting exactly
-    on the published 0.62 is kept. A strict comparison would make the
-    documented threshold one the design can never attain."""
-    scores, pdbs, cwd = tmp_path / "s", tmp_path / "p", tmp_path / "work"
-    cwd.mkdir()
-    pdbs.mkdir()
-    _score_file(scores, "design_0", f"{sc} -40.0 900.0 -4.0 0.6 2.0 25 design_0")
-    (pdbs / "design_0.pdb").write_text("x\n")
-
-    assert _run_rfc(monkeypatch, cwd, scores, pdbs, sc_threshold=0.62) == 0
-    metrics, summary, passing = _collector_outputs(cwd)
-    assert metrics["designs"][0]["passes_filter"] is passes
-    assert bool(passing) is passes
-    assert summary["n_passing"] == (1 if passes else 0)
-    assert (cwd / "passing" / "design_0.pdb").exists() is passes
-
-
-@pytest.mark.logic
-def test_a_design_with_no_sc_value_fails_rather_than_passes(monkeypatch, tmp_path):
-    """Sc is the only gate at this stage, so a nan Sc is no evidence at all.
-    `nan >= threshold` is False either way, but the code says so explicitly
-    rather than relying on that, and the entry records None so the plots do
-    not draw a zero."""
-    scores, pdbs, cwd = tmp_path / "s", tmp_path / "p", tmp_path / "work"
-    cwd.mkdir()
-    pdbs.mkdir()
-    _score_file(scores, "design_0", "-40.0 900.0 25 design_0",
-                columns="dG_separated dSASA_int nres_int description")
-    (pdbs / "design_0.pdb").write_text("x\n")
-
-    assert _run_rfc(monkeypatch, cwd, scores, pdbs) == 0
-    metrics, summary, passing = _collector_outputs(cwd)
-    entry = metrics["designs"][0]
-    assert entry["sc_value"] is None
-    assert entry["passes_filter"] is False
-    assert entry["packstat"] is None, "an absent column is None, never 0.0"
-    assert passing == []
-    assert summary["filtered_designs"] == ["design_0.pdb"]
-
-
-@pytest.mark.logic
-def test_a_mixed_cohort_splits_into_passing_and_filtered(monkeypatch, tmp_path):
-    """Only the passing PDBs are copied. The filtered ones stay named in the
-    summary so the next stage can report what was dropped."""
-    scores, pdbs, cwd = tmp_path / "s", tmp_path / "p", tmp_path / "work"
-    cwd.mkdir()
-    pdbs.mkdir()
-    for stem, sc in (("design_0", "0.70"), ("design_1", "0.30"),
-                     ("design_2", "0.80")):
-        _score_file(scores, stem, f"{sc} -40.0 900.0 -4.0 0.6 2.0 25 {stem}")
-        (pdbs / f"{stem}.pdb").write_text(stem)
-
-    assert _run_rfc(monkeypatch, cwd, scores, pdbs) == 0
-    metrics, summary, passing = _collector_outputs(cwd)
-    assert [d["design"] for d in metrics["designs"]] == [
-        "design_0.pdb", "design_1.pdb", "design_2.pdb"]
-    assert passing == ["design_0.pdb", "design_2.pdb"]
-    assert summary["filtered_designs"] == ["design_1.pdb"]
-    assert sorted(p.name for p in (cwd / "passing").iterdir()) == [
-        "design_0.pdb", "design_2.pdb"]
-
-
-@pytest.mark.logic
-def test_no_score_files_writes_empty_outputs_and_exits_clean(monkeypatch, tmp_path):
-    """Nextflow would fail on a missing output file, so the empty case still
-    writes all four. Exiting 0 is what lets a cohort where every Rosetta job
-    died be diagnosed from the summary rather than from the scheduler."""
-    scores, pdbs, cwd = tmp_path / "s", tmp_path / "p", tmp_path / "work"
-    scores.mkdir()
-    pdbs.mkdir()
-    cwd.mkdir()
-
-    assert _run_rfc(monkeypatch, cwd, scores, pdbs) == 0
-    metrics, summary, passing = _collector_outputs(cwd)
-    assert metrics == {"designs": [], "sc_threshold": 0.62}
-    assert summary == {"n_total": 0, "n_passing": 0, "n_filtered": 0,
-                       "sc_threshold": 0.62}
-    assert passing == []
-    assert (cwd / "passing").is_dir()
-
-
-@pytest.mark.logic
-def test_a_score_file_with_no_data_row_is_skipped_not_counted(
-        monkeypatch, tmp_path, capsys):
-    """A header with nothing under it is what a killed InterfaceAnalyzer
-    leaves. Counting it as a design would put a row of nulls in the metrics
-    JSON and a zero in every plot."""
-    scores, pdbs, cwd = tmp_path / "s", tmp_path / "p", tmp_path / "work"
-    cwd.mkdir()
-    pdbs.mkdir()
-    scores.mkdir()
-    (scores / "interface_scores_design_0.sc").write_text(
-        f"SEQUENCE: AAAA\nSCORE: {_FULL_COLUMNS}\n")
-    _score_file(scores, "design_1", "0.70 -40.0 900.0 -4.0 0.6 2.0 25 design_1")
-    (pdbs / "design_1.pdb").write_text("x\n")
-
-    assert _run_rfc(monkeypatch, cwd, scores, pdbs) == 0
-    metrics, summary, _passing = _collector_outputs(cwd)
-    assert [d["design_stem"] for d in metrics["designs"]] == ["design_1"]
-    assert summary["n_total"] == 1
-    assert "No scores in interface_scores_design_0.sc" in capsys.readouterr().out
-
-
-@pytest.mark.logic
-def test_a_filename_with_no_design_stem_is_skipped(monkeypatch, tmp_path, capsys):
-    """`interface_scores_.sc` matches the glob but yields no stem, so there is
-    no PDB name to attribute the scores to. Guessing one would copy the wrong
-    structure into passing/."""
-    scores, pdbs, cwd = tmp_path / "s", tmp_path / "p", tmp_path / "work"
-    cwd.mkdir()
-    pdbs.mkdir()
-    scores.mkdir()
-    (scores / "interface_scores_.sc").write_text(
-        f"SCORE: {_FULL_COLUMNS}\nSCORE: 0.9 -40.0 900.0 -4.0 0.6 2.0 25 x\n")
-
-    assert _run_rfc(monkeypatch, cwd, scores, pdbs) == 0
-    metrics, _summary, _passing = _collector_outputs(cwd)
-    assert metrics["designs"] == []
-    assert "Could not parse design name" in capsys.readouterr().out
-
-
-@pytest.mark.logic
-def test_a_passing_design_whose_pdb_is_absent_is_warned_about(
-        monkeypatch, tmp_path, capsys):
-    """The score file and the PDB come from two different Nextflow channels,
-    so they can disagree. The design stays in the metrics and the passing
-    list, and the missing copy is reported rather than crashing the stage."""
-    scores, pdbs, cwd = tmp_path / "s", tmp_path / "p", tmp_path / "work"
-    cwd.mkdir()
-    pdbs.mkdir()
-    _score_file(scores, "design_0", "0.70 -40.0 900.0 -4.0 0.6 2.0 25 design_0")
-
-    assert _run_rfc(monkeypatch, cwd, scores, pdbs) == 0
-    _metrics, summary, passing = _collector_outputs(cwd)
-    assert passing == ["design_0.pdb"]
-    assert summary["n_passing"] == 1
-    assert list((cwd / "passing").iterdir()) == []
-    assert "not found for passing design" in capsys.readouterr().out
-
-
-@pytest.mark.logic
-def test_a_cohort_where_nothing_passes_says_so_on_stderr(monkeypatch, tmp_path, capsys):
-    """The whole point of the stage is to hand on survivors. Zero of them is
-    the operator's problem to see, so it goes to stderr where .command.err
-    picks it up."""
-    scores, pdbs, cwd = tmp_path / "s", tmp_path / "p", tmp_path / "work"
-    cwd.mkdir()
-    pdbs.mkdir()
-    _score_file(scores, "design_0", "0.10 -40.0 900.0 -4.0 0.6 2.0 25 design_0")
-
-    assert _run_rfc(monkeypatch, cwd, scores, pdbs) == 0
-    assert "No designs passed the Sc filter" in capsys.readouterr().err
 
 
 # ═════════════════════════════════════════════════════════════════════

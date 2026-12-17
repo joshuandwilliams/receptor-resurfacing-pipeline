@@ -27,35 +27,21 @@ effector_chain: "C"
 # ── RFDiffusion ───────────────────────────────────────────────────────
 # Same contig spec the full test run uses against this PDB.
 contigs: "A1-32/10-20/A46-72/6-6 C"
+design_chain: ""
+min_design_region_contact_frac: 0.0
+rfd4_batch_size: 2
 hotspot: ""
 num_designs: 2
-rfdiff_iterations: 10
-rfdiff_checkpoint: "Complex_beta_ckpt.pt"
-min_hotspot_frac: 0.0
 rfdiff_contact_cutoff: 8.0
-add_potential: true
-rfdiff_guide_scale: 2
-rfdiff_guide_decay: "quadratic"
-rfdiff_interface_weight: 1.0
-rfdiff_rog_weight: 0.5
-rfdiff_rog_min_dist: 5
 
 # ── Rosetta pre-validation ────────────────────────────────────────────
-sc_threshold: 0.5
-stop_after_rosetta: false
 
 # ── ProteinMPNN ───────────────────────────────────────────────────────
-num_seqs: 2
-mpnn_sampling_temp: 0.25
-rm_aa: "C"
+num_seqs: 1   # co-designed sequence only; no inverse folding
 # Non-zero so the stub run exercises MPNN_SELECT_TOP rather than the
 # bypass branch. The branch where it is zero is covered by
 # params_stub_resample.yml.
-mpnn_top_n: 4
 
-max_poly_x: 5
-min_pct_identity: 0.0
-max_pct_identity: 100.0
 
 # ── Negative steering ─────────────────────────────────────────────────
 negsteer_mode: "mild"

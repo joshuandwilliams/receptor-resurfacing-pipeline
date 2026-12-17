@@ -1,8 +1,8 @@
 # RFD4-Proteina module test
 
-Runs `RFD4_PREP → RFD4_GENERATE` in isolation against the same complex and
-the same contig `tests/rfdiffusion/` uses, so the two engines are exercised
-on identical input and their outputs can be compared design for design.
+Runs `RFD4_PREP → RFD4_GENERATE → RFD4_FILTER` in isolation against the
+complex and contig the deleted `tests/rfdiffusion/` harness used, so the two
+engines can be compared design for design against the same input.
 
 ```bash
 sbatch tests/rfd4/run_test_rfd4.slurm.sh
@@ -34,9 +34,9 @@ RFD4-Proteina v0.0.3's own `load_condition_spec_inputs`, `apply_contig` and
 
 ## The fixture
 
-`data/pikp1_avrpikf_complex.pdb` is a symlink to the RFDiffusion harness's
-copy, so there is one file and the two tests cannot drift onto different
-structures.
+`data/pikp1_avrpikf_complex.pdb` is the complex the RFDiffusion harness
+used, carried over when that harness was deleted so the two engines can be
+compared on the same structure.
 
 Chain A is 78 residues, 1..78. Chain C is **82 polymer residues numbered
 32..113, with no internal gaps**. A structure reader that folds the 28 HOH

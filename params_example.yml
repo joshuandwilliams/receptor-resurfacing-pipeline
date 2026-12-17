@@ -63,6 +63,8 @@ effector_chain: "B"
 # write "B1-123" explicitly only if you need the effector's own length
 # recorded for a reason beyond auto-derivation.
 contigs: "B A1-400/20-30/A426-435"
+# Chain to redesign.  Empty picks the chain carrying de novo segments.
+design_chain: ""
 hotspot: ""            # OPTIONAL RFDiffusion soft bias toward specific target residues.
                        # e.g. "B45,B67,B89" — RFDiffusion aims for these residues
                        # but may also contact neighbours.  Use this when biological
@@ -76,8 +78,8 @@ hotspot: ""            # OPTIONAL RFDiffusion soft bias toward specific target r
                        # bias would just reinforce the docked pose and reduce
                        # design diversity.)
 num_designs: 64                            # RFDiffusion backbone designs per run (32 for tests, 64+ for production)
-rfdiff_iterations: 100                     # Diffusion denoising steps (50 for tests, 100 for production)
-rfdiff_checkpoint: "Complex_beta_ckpt.pt"  # Checkpoint filename in /opt/RFdiffusion/models/
+
+
                                            # Complex_beta_ckpt.pt is strongly preferred for PPI design.
                                            # Other options (Base_ckpt.pt, Complex_base_ckpt.pt) are rarely needed.
 min_design_region_contact_frac: 0.5   # Min fraction of receptor-effector contacts inside the
@@ -90,16 +92,16 @@ rfdiff_contact_cutoff: 8.0 # Cα–Cα distance cutoff (Å) for receptor–effec
 # ── RFDiffusion guiding potentials ───────────────────────────────────
 # Soft energy terms applied at each denoising step to bias diffusion
 # toward better interface geometries.  ~10-20% slower wall time per run.
-add_potential: true
-rfdiff_guide_scale: 2              # Global multiplier on all potentials
-rfdiff_guide_decay: "quadratic"    # Weight decay schedule: constant | linear | quadratic | cubic
+
+
+
                                    # quadratic concentrates guidance early (topology-setting
                                    # steps) and fades before fine structure is locked in
-rfdiff_interface_weight: 1.0       # interface_ncontacts: promotes Cα contacts between
+
                                    # design region and effector chain; set 0 to disable
-rfdiff_rog_weight: 0.5             # monomer_ROG: penalises high radius of gyration,
+
                                    # discourages floppy extended loops; set 0 to disable
-rfdiff_rog_min_dist: 5             # monomer_ROG minimum Rg floor (Å) — Rg values below
+
                                    # this are not penalised (prevents over-collapsing short loops)
 
 # ── Pose Solver (Branch A docking; ignored in Branch B) ─────────────
@@ -171,8 +173,8 @@ stop_after_pose_solve: false
 # measured this was rejected (Sc ran 0.444-0.611 across all 64); at 0.3 none
 # were. See docs/known_defects.md, "The shape-complementarity gate exists
 # twice, and the backbone one is inert".
-sc_threshold: 0.3
-stop_after_rosetta: false  # *** USEFUL DIAGNOSTIC TOOL ***
+
+
                            # Set true to halt after Sc filtering; inspect designs in ChimeraX
                            # before committing to the GPU-intensive negsteer stage.
                            # Re-run with --resume to continue once satisfied.
@@ -181,12 +183,15 @@ stop_after_rosetta: false  # *** USEFUL DIAGNOSTIC TOOL ***
                                # removed before ProteinMPNN sequence design.
 
 # ── ProteinMPNN ───────────────────────────────────────────────────────
+# Sequences per design, COUNTING the co-designed one.  RFD4 produces one
+# backbone and one sequence per attempt; num_seqs above 1 adds that many
+# minus one inverse-folding replicates, numbered from seq_1.
 num_seqs: 2                # Sequences per RFDiffusion design (total = num_designs × num_seqs)
                            # Low values (2-4) preferred — backbone diversity (num_designs)
                            # is more valuable than sequence diversity within a design.
-mpnn_sampling_temp: 0.25   # Sequence diversity temperature; higher = more diverse but lower quality
-rm_aa: "C"
-mpnn_top_n: 128            # Select top N sequences by MPNN score for negsteer (0 = use all)
+
+
+
                            # Set to num_designs × num_seqs to pass all sequences through.
 
 # -- Boltz2 Negative-Steering Validation ----------------------------------
@@ -342,7 +347,7 @@ weighted_jaccard_pair_cutoff: 8.0
 # Post-P0-29 orthogonal-validation stage.  AF3-no-MSA, FreeSASA (BSA),
 # MDAnalysis (H-bonds), interface pLDDT, Rosetta (Sc + ΔΔG, no
 # FastRelax).  All run on survivors.
-af3_nomsa_seeds: [42, 123, 456]       # Match Boltz num_seeds=3.  AF3
+
                                       # does not expose a seed-count CLI
                                       # flag — seeds pass via the
                                       # modelSeeds JSON field.
@@ -354,7 +359,7 @@ af3_nomsa_seeds: [42, 123, 456]       # Match Boltz num_seeds=3.  AF3
 orthogonal_filter_sc_min: 0.55        # Lawrence-Colman shape complementarity
 orthogonal_filter_bsa_min: 600        # Å² (Overath et al. 2025)
 orthogonal_filter_plddt_min: 0.75     # mean interface pLDDT
-orthogonal_filter_af3_ra_max: 5.0     # AF3-no-MSA ra_eff vs reference.
+
                                       # Informational only -- flagged, never
                                       # gates passes_orthogonal_filters.
                                       # Negative steering optimises against
@@ -367,6 +372,16 @@ orthogonal_filter_af3_ra_max: 5.0     # AF3-no-MSA ra_eff vs reference.
 
 
 # ── Quality control ───────────────────────────────────────────────────
-max_poly_x: 5
-min_pct_identity: 0.0
-max_pct_identity: 100.0
+
+
+
+# ── RFD4-Proteina ─────────────────────────────────────────────────────
+# num_designs above is rfd4-generate's num_replicates.
+rfd4_batch_size: 8          # drop to 1 to bisect an out-of-memory failure
+# Hydra-style bracketed list.  `cms` gates contact_molecular_surface, the
+# interface packing area top-N selection ranks on.
+# `3d_coordinate_conditioning` gates design_motif_allatom_rmsd, which is
+# motif RMSD against the conditioned ground truth with no refolding oracle.
+rfd4_metrics_tags: "[design,cms,3d_coordinate_conditioning]"
+rfd4_recycle_strategy: "medium/front_loaded"   # RFD4's documented preset
+                                               # for protein interfaces

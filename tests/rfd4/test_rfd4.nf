@@ -50,6 +50,13 @@ params.rfd4_hf_revision       = "a06e2509c7033b010fc43614e9fd840303588502"
 params.rfd4_metrics_tags      = "[design,cms,3d_coordinate_conditioning]"
 params.rfd4_recycle_strategy  = "medium/front_loaded"
 
+// Chain ids as the contig names them. RFD4 keeps the input chain id for
+// any chain holding a preserved segment, so these are also the output ids.
+params.receptor_chain = "A"
+params.effector_chain = "C"
+params.rfdiff_contact_cutoff = 8.0
+params.min_design_region_contact_frac = 0.0   // 0.0 = keep every design
+
 params.project_name = "test_rfd4"
 params.outdir       = "${projectDir}/results"
 
@@ -62,6 +69,7 @@ params.outdir       = "${projectDir}/results"
 
 include { RFD4_PREP     } from '../../modules/rfd4'
 include { RFD4_GENERATE } from '../../modules/rfd4'
+include { RFD4_FILTER   } from '../../modules/rfd4'
 
 // ---------------------------------------------------------------------------
 // Workflow
@@ -88,6 +96,15 @@ workflow {
         params.rfd4_batch_size,
         params.rfd4_metrics_tags,
         params.rfd4_recycle_strategy
+    )
+
+    RFD4_FILTER(
+        RFD4_GENERATE.out.designs.collect(),
+        params.receptor_chain,
+        params.effector_chain,
+        params.rfdiff_contact_cutoff,
+        params.min_design_region_contact_frac,
+        Channel.value(file("${projectDir}/bin/rfd4_filter.py"))
     )
 }
 

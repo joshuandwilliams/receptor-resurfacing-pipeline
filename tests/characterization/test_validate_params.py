@@ -183,7 +183,7 @@ def test_validate_params_happy_path():
         "num_designs":             10,
         "negsteer_num_seeds":      3,
         "negsteer_mode":           "mild",
-        "sc_threshold":            0.62,
+        "rfd4_batch_size":         8,
     }
     errors = vp.validate_params(params)
     assert errors == [], f"expected no errors, got {errors}"
@@ -196,14 +196,14 @@ def test_validate_params_collects_all_errors():
         "num_designs":        -1,            # below min
         "negsteer_num_seeds": 2,             # not odd
         "negsteer_mode":      "screaming",   # not in choices
-        "sc_threshold":       1.5,           # above max
+        "rfd4_batch_size":    0,             # below min
     }
     errors = vp.validate_params(params)
     assert len(errors) == 4
     assert any("num_designs" in e for e in errors)
     assert any("negsteer_num_seeds" in e for e in errors)
     assert any("negsteer_mode" in e for e in errors)
-    assert any("sc_threshold" in e for e in errors)
+    assert any("rfd4_batch_size" in e for e in errors)
 
 
 @pytest.mark.logic

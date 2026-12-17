@@ -1,0 +1,84 @@
+# ===========================================================================
+# Shortest end-to-end run of the RFD4-Proteina pipeline
+# ===========================================================================
+# Everything that is not about the engine swap is copied from
+# params_full_test.yml unchanged, so a difference in the result is a
+# difference in the engine rather than in the settings.
+#
+# What is deliberately small:
+#   num_designs 2        two backbones, so the per-design fan-out is
+#                        exercised rather than a single-design special case
+#   num_seqs 1           the co-designed sequence only, so RFD4_INVERSE_FOLD
+#                        does not run at all.  Two sequences in total.
+#   negsteer_n_designs 2 steer both sequences
+#   negsteer_num_seeds 1 one Boltz seed per prediction rather than three
+#   negsteer_n_cycles 1  one steering cycle
+#   diffusion_samples 1  one Boltz sample per seed
+#   controls off         the negative controls are a second cohort
+#
+# Paths assume the checkout at ~/receptor_design/receptor-resurfacing-pipeline.
+# Edit both if yours differs.
+# ===========================================================================
+
+project_name: "rfd4_short_test"
+outdir: "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/full_test_run/results_rfd4_short"
+pdb_file: "/hpc-home/jowillia/receptor_design/receptor-resurfacing-pipeline/tests/full_test_run/af3_pikp1_native_avrpikf_complex.pdb"
+
+# ── Input geometry ───────────────────────────────────────────────────────
+# Unchanged from params_full_test.yml.  Written in this repository's
+# RFdiffusion form and translated by bin/rfd4_spec.py into
+# "A1-32, 10-20, A46-72, 6, /0, C<lo>-<hi>", with the carried chain's extent
+# read off the prepared CIF.
+receptor_chain: "A"
+effector_chain: "C"
+contigs: "A1-32/10-20/A46-72/6-6 C"
+hotspot: ""
+design_chain: ""        # empty picks the chain carrying de novo segments
+
+# ── RFD4-Proteina ────────────────────────────────────────────────────────
+num_designs: 2          # rfd4-generate's num_replicates
+num_seqs: 1             # counts the co-designed sequence, so 1 = no
+                        # inverse folding and two sequences in total
+rfd4_batch_size: 2
+rfd4_metrics_tags: "[design,cms,3d_coordinate_conditioning]"
+rfd4_recycle_strategy: "medium/front_loaded"
+
+# ── Design filter ────────────────────────────────────────────────────────
+min_design_region_contact_frac: 0.0   # 0.0 = keep every design
+rfdiff_contact_cutoff: 8.0
+
+# ── Negative steering ────────────────────────────────────────────────────
+# Same engine and same mode as the full test, turned down to the smallest
+# setting that still produces a steering outcome per sequence.
+negsteer_mode: "mild"
+negsteer_max_mutations: 6
+negsteer_candidate_pool_size: 10
+negsteer_protected_set_source: "design_region_union"
+negsteer_n_designs: 2
+negsteer_num_seeds: 1
+negsteer_n_cycles: 1
+negsteer_diffusion_samples: 1
+negsteer_recycling_steps: 3
+negsteer_rmsd_threshold: 5.0
+negsteer_contact_cutoff: 4.5
+negsteer_no_kernels: true
+negsteer_postprocess_rmsd_threshold: 5.0
+negsteer_postprocess_metric_column: "steered_ra_eff_vs_truth"
+negsteer_postprocess_contact_cutoff: 5.0
+max_boltz2_parallel: 4
+
+# The negative controls are a second cohort through the same machinery.
+# Off here because this run is about whether the design half works.
+run_negative_controls: false
+
+# ── Orthogonal metrics ───────────────────────────────────────────────────
+# Unchanged from params_full_test.yml.  AlphaFold3 is gone on this branch,
+# so no af3_* settings appear and the merge treats its absent rows as the
+# non-gating af3_nomsa_missing flag, which is what it always did when the
+# AF3 stream was skipped.
+interface_plddt_trim_threshold: 50.0
+interface_intact_threshold: 5.0
+weighted_jaccard_pair_cutoff: 8.0
+orthogonal_filter_sc_min: 0.55
+orthogonal_filter_bsa_min: 600
+orthogonal_filter_plddt_min: 0.75

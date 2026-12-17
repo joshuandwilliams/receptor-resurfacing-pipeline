@@ -184,3 +184,175 @@ process RFD4_GENERATE {
     done
     """
 }
+
+
+/*
+ * RFD4_FILTER
+ * -----------
+ * Read the generated CIFs and write what the rest of the pipeline already
+ * consumes.
+ *
+ * The mapping it writes is exact rather than inferred.  Every generated CIF
+ * carries SA_SRC, RFD4's per-atom provenance, so which residues are de novo
+ * is read off rather than derived by dividing a total length across the
+ * contig's gaps.  docs/known_defects.md defect 7 measures what that division
+ * cost: 62 of 64 designs mis-mapped on crystal_auto5A_contig.
+ *
+ * Runs in the Boltz2 image rather than the RFD4 one, because this needs
+ * gemmi to read the CIF tables and containers/README.md records gemmi there.
+ *
+ * Chain ids: RFD4 keeps the input chain id for any chain holding a preserved
+ * segment, so the designed and effector chains come out under
+ * params.receptor_chain and params.effector_chain.  The split PDBs are
+ * rewritten to A and B, which is what every post-design consumer assumes.
+ */
+process RFD4_FILTER {
+    tag "${params.project_name}"
+    label 'cpu'
+
+    publishDir "${params.outdir}/rfd4", mode: 'copy',
+        pattern: '{rfd4_metrics.json,filter_summary.json,passing_designs.txt}'
+    publishDir "${params.outdir}/rfd4", mode: 'copy', pattern: 'split/*.pdb'
+    publishDir "${params.outdir}/sequences", mode: 'copy',
+        pattern: 'fastas/*.fasta'
+
+    input:
+    path design_cifs
+    val  design_chain
+    val  effector_chain
+    val  contact_cutoff
+    val  min_design_region_contact_frac
+    path filter_script
+
+    output:
+    path "rfd4_metrics.json",   emit: metrics
+    path "filter_summary.json", emit: filter_summary
+    path "passing_designs.txt", emit: passing_list
+    path "split/*.pdb",         emit: split_pdbs
+    path "fastas/*.fasta",      emit: fastas
+
+    script:
+    """
+    mkdir -p designs
+    for f in ${design_cifs}; do cp "\$f" designs/; done
+
+    singularity exec --bind \${PWD}:\${PWD} ${params.boltz2_container} \\
+        python ${filter_script} \\
+            --design-dir designs \\
+            --design-chain ${design_chain} \\
+            --effector-chain ${effector_chain} \\
+            --contact-cutoff ${contact_cutoff} \\
+            --min-design-region-contact-frac ${min_design_region_contact_frac} \\
+            --out-metrics rfd4_metrics.json \\
+            --out-summary filter_summary.json \\
+            --split-dir split \\
+            --fasta-dir fastas \\
+            --passing-list passing_designs.txt
+    """
+
+    // One entry per staged CIF rather than a fixed single design.  The
+    // design stems are the keys for the three-way join in main.nf step 4d,
+    // so a stub that wrote one design would leave that fan-out untested and
+    // a broken join would reach the cluster looking fine here.
+    stub:
+    """
+    mkdir -p split fastas
+
+    stems=""
+    for f in ${design_cifs}; do
+        b=\$(basename "\$f" .cif)
+        stems="\${stems} \${b%_generated}"
+    done
+
+    entries=""
+    n=0
+    for s in \${stems}; do
+        [ -n "\${entries}" ] && entries="\${entries},"
+        entries="\${entries}{\\"design\\": \\"\${s}\\", \\"mapping_source\\": \\"sa_src\\", \\"n_contact_pairs\\": 2, \\"frac_contacts_in_design\\": 1.0, \\"receptor_contact_residues\\": [2], \\"effector_contact_residues\\": [1], \\"contact_pairs\\": [[2,1]], \\"per_design_design_residues\\": [2], \\"receptor_position_order\\": [1,2,3], \\"passes_filter\\": true}"
+        n=\$(( n + 1 ))
+        printf 'ATOM      1  CA  GLY A   1       0.000   0.000   0.000  1.00  0.00           C\\nEND\\n' \\
+            > split/\${s}.pdb
+        printf '>receptor\\nGAK\\n>effector\\nV\\n' > fastas/\${s}_seq_0.fasta
+        echo "\${s}" >> passing_designs.txt
+    done
+
+    printf '{"designs": [%s]}\\n' "\${entries}" > rfd4_metrics.json
+    printf '{"n_total": %s, "n_passing": %s, "n_filtered": 0, "filtered_designs": []}\\n' \\
+        "\${n}" "\${n}" > filter_summary.json
+    """
+}
+
+
+/*
+ * RFD4_INVERSE_FOLD
+ * -----------------
+ * Resample sequences on one already-generated backbone.
+ *
+ * This is where the design_N_seq_M fan-out comes from now.  RFD4_GENERATE
+ * co-designs one sequence per backbone, which rfd4_filter writes as seq_0;
+ * this adds num_seqs - 1 more, numbered from 1, so the naming fourteen files
+ * parse and every per-sequence tiering rule keys on is unchanged.
+ *
+ * generation=inverse_folding holds the backbone completely fixed -- RFD4's
+ * own how-to calls it "no backbone noise at all, just resampled sequence and
+ * side chains" -- so there is no new geometry, and the filter runs in its
+ * sequence-only mode with no metrics entry and no split PDB.
+ *
+ * Skipped entirely when num_seqs is 1, in which case every design carries
+ * only its co-designed sequence.
+ */
+process RFD4_INVERSE_FOLD {
+    tag "${design_cif.baseName}"
+    label 'gpu'
+
+    publishDir "${params.outdir}/sequences", mode: 'copy',
+        pattern: 'fastas/*.fasta'
+
+    input:
+    tuple val(design_name), path(design_cif)
+    val  n_extra
+    val  design_chain
+    val  effector_chain
+    path filter_script
+
+    output:
+    path "fastas/*.fasta", emit: fastas
+
+    script:
+    """
+    singularity exec --nv \\
+        --bind \${PWD}:\${PWD} \\
+        ${params.rfd4_container} \\
+        rfd4-generate \\
+            inputs=${design_cif} \\
+            generation=inverse_folding \\
+            num_replicates=${n_extra} \\
+            compile_lengths=null \\
+            out_dir=./ifold \\
+            '~metrics'
+
+    mkdir -p ifold_cifs
+    # `-exec ... +` rather than the backslash-semicolon form: Groovy
+    # rejects that escape inside a triple-quoted script block.
+    find ifold -name '*.cif' -exec cp {} ifold_cifs/ +
+
+    singularity exec --bind \${PWD}:\${PWD} ${params.boltz2_container} \\
+        python ${filter_script} \\
+            --design-dir ifold_cifs \\
+            --design-chain ${design_chain} \\
+            --effector-chain ${effector_chain} \\
+            --fasta-only \\
+            --design-name ${design_name} \\
+            --seq-start 1 \\
+            --fasta-dir fastas
+    """
+
+    stub:
+    """
+    mkdir -p fastas
+    for i in \$(seq 1 ${n_extra}); do
+        printf '>receptor\\nGAK\\n>effector\\nV\\n' \\
+            > fastas/${design_name}_seq_\${i}.fasta
+    done
+    """
+}
