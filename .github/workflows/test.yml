@@ -201,20 +201,14 @@ jobs:
           nextflow run main.nf -stub-run -profile stub \
             -params-file tests/stub/params_stub_negsteer_only.yml
 
-      # resample_mpnn.nf copies main.nf's Step 3 to Step 5 wiring verbatim,
-      # so it is the file most likely to drift from it.
-      - name: Stub-run resample_mpnn.nf
-        run: |
-          nextflow run resample_mpnn.nf -stub-run -profile stub \
-            -params-file tests/stub/params_stub_resample.yml
-
       # A DAG that walks but produces nothing is a DAG whose joins quietly
       # dropped every tuple, and Nextflow reports that as success. Assert the
       # terminal outputs and the fan-out widths the params files imply.
       #
-      # Branch B: 2 designs x 2 sequences = 4 steered rows, plus 2 controls.
-      # The survivor manifest excludes controls, so it carries 4 rows.
-      # The six per-module harnesses each copy a block of main.nf's wiring, so
+      # Branch B: 2 designs x 1 sequence = 2 steered rows, plus 2 controls.
+      # num_seqs counts the co-designed sequence, so 1 means no inverse
+      # folding. The survivor manifest excludes controls, so it carries 2.
+      # The per-module harnesses each copy a block of main.nf's wiring, so
       # each one drifts from it, and until now nothing compared the two.
       #
       # Measured against the five defects found on 2026-11-29, by putting each
@@ -225,10 +219,9 @@ jobs:
       #     "declares 7 inputs but was called with 8 arguments".
       #   caught - the missing tests/<module>/containers symlink, since the
       #     stub profile still resolves ${projectDir}/containers paths.
-      #   not caught - the bare .collect() where main.nf has .ifEmpty([]).
-      #     Put back, this step still exits 0, because the stubbed AF3
-      #     processes succeed and the collect is never empty. Only a run that
-      #     loses AF3 deadlocks, and the stub profile cannot lose it.
+      #   not caught - the bare .collect() where main.nf had .ifEmpty([]).
+      #     That was about the AF3 stream, which this branch removed; the
+      #     merge now takes a literal [] for it.
       #   not caught - EXTRACT_SURVIVOR_MANIFEST's stub guessing a filename no
       #     fixture contains. On Linux `readlink -f` returns a path whose leaf
       #     does not exist and exits 0, so the stub wrote that path and
@@ -242,9 +235,7 @@ jobs:
       - name: Stub-run every per-module harness
         run: |
           set -euo pipefail
-          for nf in tests/rfdiffusion/test_rfdiffusion.nf \
-                    tests/rosetta_filtering/test_rosetta_filtering.nf \
-                    tests/proteinmpnn/test_proteinmpnn.nf \
+          for nf in tests/rfd4/test_rfd4.nf \
                     tests/negative_steering/test_negative_steering.nf \
                     tests/orthogonal_metrics/test_orthogonal_metrics.nf \
                     tests/pose_solver/test_pose_solver.nf; do
@@ -262,13 +253,13 @@ jobs:
           # terminal file each one publishes.
           test -f tests/negative_steering/receptor_resurfacing_results/negative_steering/cross_sequence_summary.csv
           test -f tests/orthogonal_metrics/receptor_resurfacing_results/orthogonal_metrics/survivors_with_orthogonal_metrics.csv
-          echo "all six per-module harnesses walk their DAG"
+          echo "all four per-module harnesses walk their DAG"
 
       - name: Assert the stub runs produced the fan-out the params imply
         run: |
           set -euo pipefail
           for d in stub_results stub_results_branch_a \
-                   stub_results_negsteer_only stub_results_resample; do
+                   stub_results_negsteer_only; do
             test -f "$d/negative_steering/cross_sequence_summary.csv"
             test -f "$d/orthogonal_metrics/survivor_manifest.csv"
             test -f "$d/orthogonal_metrics/survivors_with_orthogonal_metrics.csv"
@@ -276,23 +267,21 @@ jobs:
 
           rows() { echo $(( $(wc -l < "$1") - 1 )); }
 
-          test "$(rows stub_results/negative_steering/cross_sequence_summary.csv)" = 6
-          test "$(rows stub_results/orthogonal_metrics/survivor_manifest.csv)" = 4
+          test "$(rows stub_results/negative_steering/cross_sequence_summary.csv)" = 4
+          test "$(rows stub_results/orthogonal_metrics/survivor_manifest.csv)" = 2
           grep -q control_scrambled stub_results/negative_steering/cross_sequence_summary.csv
           grep -q control_polyA     stub_results/negative_steering/cross_sequence_summary.csv
           # Controls are diagnostic and never promoted to the orthogonal
           # streams, so they must not reach the manifest.
           ! grep -q control_ stub_results/orthogonal_metrics/survivor_manifest.csv
 
-          # Branch A has controls off, so 4 steered rows and no control row.
-          test "$(rows stub_results_branch_a/negative_steering/cross_sequence_summary.csv)" = 4
+          # Branch A has controls off, so 2 steered rows and no control row.
+          test "$(rows stub_results_branch_a/negative_steering/cross_sequence_summary.csv)" = 2
           ! grep -q control_ stub_results_branch_a/negative_steering/cross_sequence_summary.csv
           # And it is the only run that reaches the pose solver.
           test -f stub_results_branch_a/pose_solver/solved_pose_posed.pdb
           ls stub_results_branch_a/plots/pose_*.png > /dev/null
 
-          # One source design x 2 sequences, plus 2 controls.
-          test "$(rows stub_results_resample/negative_steering/cross_sequence_summary.csv)" = 4
           test "$(rows stub_results_negsteer_only/negative_steering/cross_sequence_summary.csv)" = 4
 
           echo "stub DAG walked and the fan-out widths match the params"

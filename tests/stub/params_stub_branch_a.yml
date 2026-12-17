@@ -41,32 +41,18 @@ stop_after_pose_solve: false
 
 # ── RFDiffusion ───────────────────────────────────────────────────────
 contigs: "A1-32/10-30/A50-68/10-10 B"
+design_chain: \"\"
+rfd4_batch_size: 2
 hotspot: ""
 num_designs: 2
-rfdiff_iterations: 10
-rfdiff_checkpoint: "Complex_beta_ckpt.pt"
-min_hotspot_frac: 0.0
 rfdiff_contact_cutoff: 8.0
-add_potential: true
-rfdiff_guide_scale: 2
-rfdiff_guide_decay: "quadratic"
-rfdiff_interface_weight: 1.0
-rfdiff_rog_weight: 0.5
-rfdiff_rog_min_dist: 5
+min_design_region_contact_frac: 0.0
 
 # ── Rosetta pre-validation ────────────────────────────────────────────
-sc_threshold: 0.5
-stop_after_rosetta: false
 
 # ── ProteinMPNN ───────────────────────────────────────────────────────
-num_seqs: 2
-mpnn_sampling_temp: 0.25
-rm_aa: "C"
-mpnn_top_n: 4
+num_seqs: 1   # co-designed sequence only; no inverse folding
 
-max_poly_x: 5
-min_pct_identity: 0.0
-max_pct_identity: 100.0
 
 # ── Negative steering ─────────────────────────────────────────────────
 negsteer_mode: "mild"
@@ -106,7 +92,6 @@ af3_package_id: "00000000-0000-0000-0000-000000000000"
 af3_db_v3: "tests/stub/no_such_af3_db"
 af2_data_dir: "tests/stub/no_such_af2_db"
 
-af3_nomsa_seeds: [42, 123, 456]
 orthogonal_filter_sc_min: 0.55
 orthogonal_filter_bsa_min: 600
 orthogonal_filter_plddt_min: 0.75

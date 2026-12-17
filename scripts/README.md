@@ -8,7 +8,6 @@ Everything in `bin/` is.
 | | |
 |---|---|
 | `run_pipeline.slurm.sh` | Submits `main.nf`. `sbatch scripts/run_pipeline.slurm.sh <params.yml> [extra nextflow args]`. |
-| `run_resample_mpnn.slurm.sh` | Submits `resample_mpnn.nf`, which regenerates ProteinMPNN sequences for one already-generated RFdiffusion design and carries them through QC, negative steering and orthogonal validation. |
 
 Both resolve the repository root from their own location, so they work from any
 working directory, and `RECEPTOR_PIPELINE_DIR` in `site.conf` overrides it.

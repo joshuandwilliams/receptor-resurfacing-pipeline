@@ -62,7 +62,6 @@ af3_package_id: "00000000-0000-0000-0000-000000000000"
 af3_db_v3: "tests/stub/no_such_af3_db"
 af2_data_dir: "tests/stub/no_such_af2_db"
 
-af3_nomsa_seeds: [42, 123, 456]
 orthogonal_filter_sc_min: 0.55
 orthogonal_filter_bsa_min: 600
 orthogonal_filter_plddt_min: 0.75
