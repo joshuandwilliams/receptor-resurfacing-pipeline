@@ -1,0 +1,289 @@
+BootStrap: docker
+From: python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
+
+# =============================================================================
+# rfd4-proteina.img  —  RFD4-Proteina (RosettaCommons/RFD4-Proteina)
+#
+# RFD4-Proteina is the next generation of RFdiffusion from the Institute for
+# Protein Design (UW), built jointly with NVIDIA on top of RFdiffusion,
+# RFdiffusion2, RFdiffusion3 and NVIDIA's Proteina backbone generator. It is a
+# flow-matching model that co-generates sequence and all-atom structure,
+# conditioned on a motif/target/ligand/framework, for de novo protein design.
+# Released 2026-10-21 (GitHub tag v0.0.3), BSD-3-Clause, no gated weights.
+#   Code:    https://github.com/RosettaCommons/RFD4-Proteina  (tag v0.0.3)
+#   Weights: https://huggingface.co/nvidia/RFD4-Proteina       (public, no HF_TOKEN needed)
+#   Docs:    https://rfd4-proteina.org/latest/
+#
+# DOCKER-BOOTSTRAP PORT of the maintainers' own Dockerfile (repo root, same
+# pinned base image/digest, same pip-bootstrap and uv install sequence). Unlike
+# RFAA, every dependency here comes from public PyPI + the public PyTorch
+# index via `uv`, so there is no anaconda.org/conda-channel problem and this
+# CAN be built directly on the HPC's internet-connected software node.
+#
+# Two deviations from the upstream Dockerfile, both because Apptainer has no
+# COPY/build-context mechanism, so the repo has to be fetched from inside
+# %post instead of copied from a local Docker build context:
+#   1. `git` is added to the apt package list (not in the upstream Dockerfile)
+#      so %post can `git clone --branch v0.0.3` instead of `COPY . .`.
+#   2. `curl` is added so %post can run pre-flight URL checks (same purpose as
+#      the check_url() pattern used in rfaa.def), since the slim base image
+#      ships neither curl nor wget.
+#
+# ACCELERATOR CHOICE — READ BEFORE BUILDING
+# -----------------------------------------------------------------------------
+# The upstream Dockerfile exposes three profiles (its own comment: "RFD4_ACCELERATOR
+# selects the extra and the Torch wheel index, nothing else"):
+#   cu13 (upstream default) -> .[all-cuda13], Torch build "+cu130", needs driver >= 580.65.06
+#   cu12                    -> .[all-cuda12], Torch build "+cu126", needs driver >= 560.28.03
+#   cpu                     -> no GPU extra,   Torch build "+cpu"
+# (driver floors above are NVIDIA's own published minimums for the CUDA 13.0 and
+# CUDA 12.6 toolkits; this container carries no CUDA toolkit itself — the PyTorch
+# wheel brings its own CUDA runtime, so what matters is the host driver, not a
+# toolkit module on the HPC.)
+#
+# The driver on the GPU partition this image was tested on, measured by the
+# image's own test job (Test 2 of test_rfd4_proteina.slurm.sh, 26 Oct 2026):
+#     Driver 580.95.05 | NVIDIA A100 80GB PCIe | 81920 MiB
+# That clears the cu12 floor (560.28.03) and the cu13 floor (580.65.06), so
+# either GPU profile runs there. This def defaults to **cu12**, which is the
+# profile the tested image was built with (torch 2.14.1+cu126, confirmed by
+# Test 1). To change profile, edit the single line below:
+#     RFD4_ACCELERATOR=cu12      # change to cu13, or cpu for a no-GPU build
+# A mismatch doesn't fail the build (the build node has no GPU either way,
+# and torch's own CUDA init is lazy) — it fails at runtime when CUDA context
+# creation fails, so check the driver against the floors above before relying
+# on a run on a partition with different hardware.
+# =============================================================================
+
+%environment
+    export HF_HOME=/opt/rfd4/cache/huggingface
+    export HF_HUB_OFFLINE=1
+    export DATA_PATH=/data
+    export PIP_DISABLE_PIP_VERSION_CHECK=1
+    export PYTHONNOUSERSITE=1
+    export TMOL_DISABLE_WHEEL_FETCH=1
+    export TMOL_JIT_FALLBACK=0
+    export TMOL_USE_JIT=0
+
+%post
+    # NOTE: %post runs under /bin/sh (Apptainer's own docs: "the %post section
+    # ... is executed with /bin/sh"), and this base image is Debian, where
+    # /bin/sh is dash, not bash — dash has no `-o pipefail` (that's a bash/ksh
+    # extension), so `set -euo pipefail` aborts immediately with "Illegal
+    # option". None of this directory's other .def files set it either; critical
+    # steps below are instead guarded individually with `|| { ...; exit 1; }`,
+    # matching openfold3.def's pattern.
+
+    # Single switch for the whole build — see "ACCELERATOR CHOICE" above.
+    RFD4_ACCELERATOR=cu12
+
+    RFD4_REPO=https://github.com/RosettaCommons/RFD4-Proteina.git
+    RFD4_TAG=v0.0.3
+    HF_MODEL_REPO=nvidia/RFD4-Proteina
+    HF_MODEL_REVISION=a06e2509c7033b010fc43614e9fd840303588502
+    # Pinned per the upstream Dockerfile's own comment: first uv release with
+    # the emSign CA fix (Oct 20 2026 python.org announcement).
+    UV_MIN_VERSION=0.13.4
+    # Pinned pip wheel + sha256, exactly as in the upstream Dockerfile: the base
+    # image's bundled pip trusts a certifi that still trusts the compromised
+    # emSign CA (Oct 2026 incident), so install a fixed pip from a hash-pinned
+    # URL before anything else touches the network over TLS.
+    PIP_FIX_URL="https://files.pythonhosted.org/packages/3f/06/3e4420302363fbb71be3c7f35ce042f54bfca330e3e66b3a2e3c4cca579f/pip-26.2.2-py3-none-any.whl"
+    PIP_FIX_SHA256="fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70"
+
+    case "$RFD4_ACCELERATOR" in
+        cu13) set -- --extra all-cuda13 --torch-backend cu130 ;;
+        cu12) set -- --extra all-cuda12 --torch-backend cu126 ;;
+        cpu)  set -- --torch-backend cpu ;;
+        *) echo "RFD4_ACCELERATOR must be one of: cu13, cu12, cpu" >&2; exit 2 ;;
+    esac
+    echo "=== Building RFD4-Proteina for accelerator profile: $RFD4_ACCELERATOR ==="
+
+    # =========================================================================
+    # PRE-FLIGHT URL CHECKS (tolerant HEAD; no Range header)
+    # =========================================================================
+    echo ""
+    echo "=== PRE-FLIGHT URL CHECKS ==="
+    URL_FAIL=0
+    check_url() {
+        local label="$1"; local url="$2"
+        if curl -fsSL --head --max-time 20 --retry 2 -o /dev/null "$url" 2>/dev/null; then
+            echo "  OK   $label"
+        else
+            echo "  FAIL $label"; echo "       $url"; URL_FAIL=$((URL_FAIL + 1))
+        fi
+    }
+
+    # =========================================================================
+    # System packages (ca-certificates/build-essential/libx*: upstream Dockerfile;
+    # git/curl: added here, see header comment on why)
+    # =========================================================================
+    apt-get update
+    apt-get install -y --no-install-recommends \
+        ca-certificates build-essential libxrender1 libx11-6 libxext6 git curl \
+        || { echo "FATAL: apt-get install failed"; exit 1; }
+    rm -rf /var/lib/apt/lists/*
+
+    check_url "GitHub repo (RFD4-Proteina)" "$RFD4_REPO"
+    check_url "pip 26.2.2 wheel (pinned, emSign CA fix)" "$PIP_FIX_URL"
+    check_url "HF model config (nvidia/RFD4-Proteina @ pinned revision)" \
+        "https://huggingface.co/${HF_MODEL_REPO}/resolve/${HF_MODEL_REVISION}/config.json"
+    check_url "HF model weights (model.safetensors @ pinned revision)" \
+        "https://huggingface.co/${HF_MODEL_REPO}/resolve/${HF_MODEL_REVISION}/model.safetensors"
+    check_url "PyPI simple index" "https://pypi.org/simple/rfd4-proteina/"
+    # uv's --torch-backend resolves CUDA-variant torch/tmol-ops wheels from the
+    # PyTorch index, not plain PyPI — a separate host, checked separately.
+    if [ "$RFD4_ACCELERATOR" = "cu13" ]; then
+        check_url "PyTorch wheel index (cu130)" "https://download.pytorch.org/whl/cu130/"
+    elif [ "$RFD4_ACCELERATOR" = "cu12" ]; then
+        check_url "PyTorch wheel index (cu126)" "https://download.pytorch.org/whl/cu126/"
+    fi
+    echo ""
+    if [ "$URL_FAIL" -gt 0 ]; then
+        echo "PRE-FLIGHT FAILED: $URL_FAIL URL(s) unreachable. Aborting."
+        exit 1
+    fi
+    echo "All URLs verified. Proceeding with build."
+    echo ""
+
+    # =========================================================================
+    # Trusted pip, then uv (exactly the upstream Dockerfile's bootstrap)
+    # =========================================================================
+    echo "=== pip/uv bootstrap ==="
+    # pip validates its own filename against PEP 427's wheel-naming grammar before
+    # installing, so the downloaded file must keep its real name on disk (a renamed
+    # path like pip-fix.whl fails with "not a valid wheel filename").
+    PIP_FIX_WHEEL=/tmp/pip-26.2.2-py3-none-any.whl
+    echo "${PIP_FIX_SHA256}  ${PIP_FIX_WHEEL}" > /tmp/pip-fix.sha256
+    curl -fsSL -o "$PIP_FIX_WHEEL" "$PIP_FIX_URL" || { echo "FATAL: pip wheel download failed"; exit 1; }
+    sha256sum --check /tmp/pip-fix.sha256 || { echo "FATAL: pip wheel checksum mismatch"; exit 1; }
+    python -m pip install --no-cache-dir "$PIP_FIX_WHEEL" || { echo "FATAL: pip install failed"; exit 1; }
+    rm -f "$PIP_FIX_WHEEL" /tmp/pip-fix.sha256
+    python -m pip install --no-cache-dir "uv>=${UV_MIN_VERSION}" || { echo "FATAL: uv install failed"; exit 1; }
+
+    # =========================================================================
+    # Fetch the pinned release (git clone in place of the Dockerfile's COPY)
+    # =========================================================================
+    echo ""
+    echo "=== Cloning RFD4-Proteina @ ${RFD4_TAG} ==="
+    mkdir -p /opt/rfd4
+    git clone --branch "$RFD4_TAG" --depth 1 "$RFD4_REPO" /opt/rfd4 \
+        || { echo "FATAL: git clone failed"; exit 1; }
+    cd /opt/rfd4
+
+    # =========================================================================
+    # Dependencies from pyproject.toml alone (upstream Dockerfile layer split)
+    # =========================================================================
+    echo ""
+    echo "=== Installing dependencies (uv, --no-sources, published wheels only) ==="
+    printf 'certifi>=2026.10.19\n' > /tmp/rfd4-constraints.txt
+    uv pip install --system --no-cache --no-sources -c /tmp/rfd4-constraints.txt \
+        --only-binary tmol,tmol-ops-cu12,tmol-ops-cu13 "$@" -r pyproject.toml \
+        || { echo "FATAL: dependency install failed"; exit 1; }
+    rm -f /tmp/rfd4-constraints.txt
+
+    # =========================================================================
+    # The application itself
+    # =========================================================================
+    echo ""
+    echo "=== Installing rfd4-proteina ==="
+    uv pip install --system --no-cache --no-sources --no-deps . \
+        || { echo "FATAL: rfd4-proteina install failed"; exit 1; }
+    python -m pip check
+    uv --version
+    python -m pip --version
+
+    # BioIR backend ships only with the cu13 extra (upstream Dockerfile check).
+    if [ "$RFD4_ACCELERATOR" = "cu13" ]; then
+        python -c "from bionemo_ir._torch.layers.transformers.blocks import ConditionedTransformerBlock, PairUpdateBlock, with_cuda_graph"
+    fi
+
+    # The cpu profile carries no CUDA metrics extra; add physics metrics directly.
+    if [ "$RFD4_ACCELERATOR" = "cpu" ]; then
+        printf 'certifi>=2026.10.19\n' > /tmp/rfd4-constraints.txt
+        uv pip install --system --no-cache -c /tmp/rfd4-constraints.txt --only-binary tmol "tmol>=0.2.0,<0.3" posebusters
+        rm -f /tmp/rfd4-constraints.txt
+    fi
+
+    mkdir -p /data /opt/rfd4/cache/huggingface /workspace
+
+    # =========================================================================
+    # Pre-stage model weights (air-gapped runtime: no network on compute nodes).
+    # hf_ckpt_path=nvidia/RFD4-Proteina at hf_ckpt_revision is the default in
+    # configs/inference.yaml, so populating this exact HF_HOME cache at the
+    # exact pinned revision is enough for `rfd4-generate` to load it with
+    # HF_HUB_OFFLINE=1 (set in %environment) and no network at runtime.
+    # =========================================================================
+    echo ""
+    echo "=== Downloading RFD4-Proteina weights (config.json + model.safetensors, ~1.74 GB) ==="
+    HF_HOME=/opt/rfd4/cache/huggingface hf download "$HF_MODEL_REPO" config.json model.safetensors \
+        --revision "$HF_MODEL_REVISION" \
+        || { echo "FATAL: weight download failed"; exit 1; }
+
+    # =========================================================================
+    # Smoke test (same assertions as the upstream Dockerfile's final RUN,
+    # generalized over $RFD4_ACCELERATOR instead of a baked-in profile)
+    # =========================================================================
+    echo ""
+    echo "=== Smoke test ==="
+    cd /workspace
+    TORCHINDUCTOR_CACHE_DIR=/tmp/rfd4-build-compile RFD4_ACCELERATOR="$RFD4_ACCELERATOR" python -c '
+import os
+from importlib.metadata import distributions
+import torch, atomworks, rfproteina
+from openbabel import pybel
+from tmol.score.ljlk.potentials._compiled import ljlk_pose_scores
+accelerator = os.environ["RFD4_ACCELERATOR"]
+assert torch.__version__.endswith("+" + {"cu13": "cu130", "cu12": "cu126", "cpu": "cpu"}[accelerator]), torch.__version__
+assert pybel.readstring("smi", "CCO").OBMol.NumAtoms() == 3
+assert callable(ljlk_pose_scores)
+ops = {d.metadata["Name"].lower().replace("_", "-") for d in distributions() if d.metadata["Name"].lower().replace("_", "-").startswith("tmol-ops-")}
+assert ops == (set() if accelerator == "cpu" else {"tmol-ops-" + accelerator}), ops
+x = torch.ones(8)
+torch.testing.assert_close(torch.compile(lambda t: t.sin() + 1, backend="inductor", fullgraph=True)(x), x.sin() + 1)
+print("PyTorch:", torch.__version__)
+print("Smoke test: OK")
+'
+    rm -rf /tmp/rfd4-build-compile
+    rfd4-generate --help
+
+    chmod -R a+rX /opt/rfd4
+
+    # =========================================================================
+    # FINAL VERIFICATION
+    # =========================================================================
+    echo ""
+    echo "=== FINAL VERIFICATION ==="
+    MISSING=0
+    python -c "import sys; print('Python:', sys.version)"
+    python -c "import torch; print('PyTorch:', torch.__version__)" \
+        || { echo "FAIL: torch"; MISSING=$((MISSING + 1)); }
+    python -c "import rfproteina; print('  PASS: rfproteina')" \
+        || { echo "  FAIL: rfproteina import"; MISSING=$((MISSING + 1)); }
+    command -v rfd4-generate >/dev/null && echo "  PASS: rfd4-generate on PATH" \
+        || { echo "  FAIL: rfd4-generate not on PATH"; MISSING=$((MISSING + 1)); }
+    # Not `-type f`: the HF cache stores this as a symlink into hub/.../blobs/,
+    # so match by name only (over both files and symlinks) and let `-s` below
+    # follow the link to check the real target's size.
+    WEIGHT_FILE=$(find /opt/rfd4/cache/huggingface -name "model.safetensors" -path "*RFD4-Proteina*" 2>/dev/null | head -n 1)
+    if [ -n "$WEIGHT_FILE" ] && [ -s "$WEIGHT_FILE" ]; then
+        echo "  PASS: model.safetensors ($(du -shL "$WEIGHT_FILE" | cut -f1))"
+    else
+        echo "  FAIL: baked weights missing under /opt/rfd4/cache/huggingface"; MISSING=$((MISSING + 1))
+    fi
+
+    echo ""
+    if [ "$MISSING" -gt 0 ]; then
+        echo "BUILD ABORTED: $MISSING critical component(s) missing."
+        exit 1
+    fi
+    echo "=== All checks passed — RFD4-Proteina ($RFD4_ACCELERATOR) container ready ==="
+    echo ""
+    echo "Usage (small monomer example, bundled with the repo):"
+    echo "  singularity exec --nv rfd4-proteina.img rfd4-generate \\"
+    echo "    inputs=/opt/rfd4/data/benchmarks/monomer/monomer-short.cif \\"
+    echo "    hf_ckpt_path=nvidia/RFD4-Proteina hf_ckpt_revision=${HF_MODEL_REVISION} \\"
+    echo "    num_replicates=1 out_dir=./runs/first '~metrics' compile_lengths=null"
+
+%runscript
+    exec rfd4-generate "$@"

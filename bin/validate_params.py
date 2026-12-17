@@ -421,6 +421,9 @@ PARAM_SPECS: List[ParamSpec] = [
               "Singularity image path for RFDiffusion + MPNN + scipy "
               "(used by RFDIFFUSION, POSE_SOLVE, POSE_SOLVER_PREPARE, "
               "POSE_SOLVER_PLOTS, BUILD_CONTIGS)"),
+    ParamSpec("rfd4_container",    "non_empty_str", {},
+              "Singularity image path for RFD4-Proteina "
+              "(used by the RFD4_* design stages)"),
     ParamSpec("rosetta_container", "non_empty_str", {},
               "Singularity image path for Rosetta"),
     ParamSpec("boltz2_container",  "non_empty_str", {},
