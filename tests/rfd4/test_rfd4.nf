@@ -84,9 +84,9 @@ workflow {
         Channel.value(params.contigs),
         Channel.value(params.hotspot),
         Channel.value(params.design_chain),
-        Channel.value(file("${projectDir}/bin/rfd4_prep.py")),
-        Channel.value(file("${projectDir}/bin/rfd4_spec.py")),
-        Channel.value(file("${projectDir}/bin/contig_spec.py"))
+        Channel.value(file("${projectDir}/bin/rfd4_prep.py", checkIfExists: true)),
+        Channel.value(file("${projectDir}/bin/rfd4_spec.py", checkIfExists: true)),
+        Channel.value(file("${projectDir}/bin/contig_spec.py", checkIfExists: true))
     )
 
     RFD4_GENERATE(
@@ -104,7 +104,7 @@ workflow {
         params.effector_chain,
         params.rfdiff_contact_cutoff,
         params.min_design_region_contact_frac,
-        Channel.value(file("${projectDir}/bin/rfd4_filter.py"))
+        Channel.value(file("${projectDir}/bin/rfd4_filter.py", checkIfExists: true))
     )
 }
 

@@ -227,8 +227,8 @@ workflow {
     NEGSTEER_DERIVE_INDICES(
         design_pdb_map_ch.map { stem, pdb -> pdb },
         metrics_json_ch.first(),
-        Channel.value(file("${projectDir}/bin/derive_design_region.py")),
-        Channel.value(file("${projectDir}/bin/derive_true_interface.py"))
+        Channel.value(file("${projectDir}/bin/derive_design_region.py", checkIfExists: true)),
+        Channel.value(file("${projectDir}/bin/derive_true_interface.py", checkIfExists: true))
     )
 
     indices_map_ch = NEGSTEER_DERIVE_INDICES.out.indices
@@ -306,7 +306,7 @@ workflow {
             params.receptor_chain,
             params.effector_chain,
             params.negsteer_contact_cutoff,
-            Channel.value(file("${projectDir}/bin/derive_input_design_region.py"))
+            Channel.value(file("${projectDir}/bin/derive_input_design_region.py", checkIfExists: true))
         )
 
         // Build a 2-element input channel for NEGSTEER_CONTROLS — same
@@ -331,7 +331,7 @@ workflow {
             params.negsteer_postprocess_rmsd_threshold,
             params.negsteer_postprocess_metric_column,
             params.negsteer_postprocess_contact_cutoff,
-            Channel.value(file("${projectDir}/bin/build_control_sequences.py"))
+            Channel.value(file("${projectDir}/bin/build_control_sequences.py", checkIfExists: true))
         )
 
         // Mix steered + control workdirs into one channel feeding the
@@ -388,12 +388,12 @@ workflow {
         NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
         per_sequence_workdirs_ch,
         design_region_ch,
-        Channel.value(file("${projectDir}/bin/negsteer_plots.py"))
+        Channel.value(file("${projectDir}/bin/negsteer_plots.py", checkIfExists: true))
     )
     NEGSTEER_WITHIN_SEQUENCE_PLOTS(
         NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
         per_sequence_workdirs_ch,
-        Channel.value(file("${projectDir}/bin/negsteer_within_sequence_plots.py"))
+        Channel.value(file("${projectDir}/bin/negsteer_within_sequence_plots.py", checkIfExists: true))
     )
 }
 

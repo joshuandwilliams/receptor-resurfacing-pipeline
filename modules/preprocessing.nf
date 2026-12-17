@@ -120,7 +120,7 @@ PYEOF
  * because the pose solver can renumber residues; Branch B is simpler
  * and just needs the bare contig_utils.resolve_contigs() pass.
  *
- * Wraps bin/rfdiffusion_contigs.py, which already exposes this exact
+ * Wraps bin/resolve_contigs.py, which already exposes this exact
  * functionality as a CLI.
  *
  * Output: a single-line text file containing the resolved contig string,

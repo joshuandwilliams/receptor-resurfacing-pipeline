@@ -15,7 +15,6 @@
  *      ▼
  *   EXTRACT_SURVIVOR_MANIFEST                (manifest of per-survivor tuples)
  *      │
- *      ├──→  AF3_SETUP_DB  ──→  AF3_NOMSA_ON_SURVIVORS  ──→  AF3_PARSE_OUTPUT
  *      ├──→  NEGSTEER_BIOPHYSICAL_METRICS                                       (fan-out)
  *      └──→  NEGSTEER_ROSETTA_METRICS                                           (fan-out)
  *      │
@@ -58,7 +57,7 @@ params.input_dir = "${projectDir}/data/negsteer_run"
 // Every orthogonal-metrics module operates on prediction PDBs (Boltz
 // canonical_pdb + RFDiffusion split ground_truth — both A/B), so all
 // five — NEGSTEER_INTERFACE_METRICS, EXTRACT_SURVIVOR_MANIFEST,
-// AF3_NOMSA_ON_SURVIVORS, NEGSTEER_BIOPHYSICAL_METRICS,
+// NEGSTEER_BIOPHYSICAL_METRICS,
 // NEGSTEER_ROSETTA_METRICS — read params.rfdiff_output_*_chain.
 // receptor_chain / effector_chain are also set to A/B because this
 // test consumes pre-baked prediction-PDB workdirs only — there is no
@@ -95,9 +94,6 @@ params.max_af3_parallel = 30
 
 include { NEGSTEER_INTERFACE_METRICS   } from '../../modules/negsteer_interface_metrics'
 include { EXTRACT_SURVIVOR_MANIFEST    } from '../../modules/negsteer_manifest'
-include { AF3_SETUP_DB                 } from '../../modules/negsteer_af3_nomsa'
-include { AF3_NOMSA_ON_SURVIVORS       } from '../../modules/negsteer_af3_nomsa'
-include { AF3_PARSE_OUTPUT             } from '../../modules/negsteer_af3_nomsa'
 include { NEGSTEER_BIOPHYSICAL_METRICS } from '../../modules/negsteer_biophysical_metrics'
 include { NEGSTEER_ROSETTA_METRICS     } from '../../modules/negsteer_rosetta_metrics'
 include { NEGSTEER_ORTHOGONAL_METRICS  } from '../../modules/negsteer_orthogonal_metrics'
@@ -132,7 +128,7 @@ workflow {
     NEGSTEER_INTERFACE_METRICS(
         cross_csv_ch,
         workdirs_ch,
-        Channel.value(file("${projectDir}/bin/compute_interface_metrics.py"))
+        Channel.value(file("${projectDir}/bin/compute_interface_metrics.py", checkIfExists: true))
     )
     extended_csv_ch = NEGSTEER_INTERFACE_METRICS.out.extended_csv
 
@@ -140,7 +136,7 @@ workflow {
     EXTRACT_SURVIVOR_MANIFEST(
         extended_csv_ch,
         workdirs_ch,
-        Channel.value(file("${projectDir}/bin/extract_survivor_manifest.py"))
+        Channel.value(file("${projectDir}/bin/extract_survivor_manifest.py", checkIfExists: true))
     )
 
     // ── Fan-out: one record per survivor ───────────────────────────
@@ -159,29 +155,6 @@ workflow {
             ]
         }
 
-    // ── AF3-no-MSA stream ──────────────────────────────────────────
-    AF3_SETUP_DB()
-
-    af3_input_ch = manifest_records_ch.map { rec ->
-        tuple(
-            rec[0],              // seq_name
-            rec[4],              // receptor_seq
-            rec[5],              // effector_seq
-            file(rec[3]),        // effector_template_cif path
-            file(rec[2]),        // ground_truth_pdb path
-        )
-    }
-
-    AF3_NOMSA_ON_SURVIVORS(
-        af3_input_ch,
-        AF3_SETUP_DB.out.db_dir,
-        AF3_SETUP_DB.out.ready_flag,
-    )
-    AF3_PARSE_OUTPUT(
-        AF3_NOMSA_ON_SURVIVORS.out.prediction,
-        Channel.value(file("${projectDir}/bin/parse_af3_output.py")),
-    )
-
     // ── Biophysical stream ─────────────────────────────────────────
     biophysical_input_ch = manifest_records_ch.map { rec ->
         tuple(
@@ -192,7 +165,7 @@ workflow {
     }
     NEGSTEER_BIOPHYSICAL_METRICS(
         biophysical_input_ch,
-        Channel.value(file("${projectDir}/bin/run_biophysical_metrics.py"))
+        Channel.value(file("${projectDir}/bin/run_biophysical_metrics.py", checkIfExists: true))
     )
 
     // ── Rosetta stream ─────────────────────────────────────────────
@@ -209,12 +182,12 @@ workflow {
     // fastrelax_xml here as a side effect of the cache-busting
     // refactor; the test now matches main.nf's invocation shape.
     fastrelax_xml_ch = Channel.value(
-        file("${projectDir}/bin/fastrelax_for_ia.xml")
+        file("${projectDir}/bin/fastrelax_for_ia.xml", checkIfExists: true)
     )
     NEGSTEER_ROSETTA_METRICS(
         rosetta_input_ch,
         fastrelax_xml_ch,
-        Channel.value(file("${projectDir}/bin/run_rosetta_metrics.py"))
+        Channel.value(file("${projectDir}/bin/run_rosetta_metrics.py", checkIfExists: true))
     )
 
     // ── Merge the three streams into the final CSV ─────────────────
@@ -228,10 +201,10 @@ workflow {
         // af3_summaries port and then sits there until walltime, which is
         // 72 hours for this harness.  main.nf has carried the guard at
         // both of its call sites since the stream was added.
-        AF3_PARSE_OUTPUT.out.summary_csv.collect().ifEmpty([]),
+        [],   // AF3 removed on this branch; absent rows are non-gating
         NEGSTEER_BIOPHYSICAL_METRICS.out.summary_csv.collect(),
         NEGSTEER_ROSETTA_METRICS.out.summary_csv.collect(),
-        Channel.value(file("${projectDir}/bin/merge_orthogonal_metrics.py"))
+        Channel.value(file("${projectDir}/bin/merge_orthogonal_metrics.py", checkIfExists: true))
     )
 
     // ── Render cohort plots into receptor_resurfacing_results/plots/ ──
@@ -243,7 +216,7 @@ workflow {
     ORTHOG_PLOTS(
         NEGSTEER_ORTHOGONAL_METRICS.out.final_csv,
         extended_csv_ch,
-        Channel.value(file("${projectDir}/bin/orthogonal_metrics_plots.py"))
+        Channel.value(file("${projectDir}/bin/orthogonal_metrics_plots.py", checkIfExists: true))
     )
 }
 

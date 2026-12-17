@@ -471,7 +471,7 @@ workflow MAIN_PIPELINE {
             eff_file,
             params.receptor_chain,
             params.effector_chain,
-            Channel.value(file("${projectDir}/bin/pose_solver_prepare.py"))
+            Channel.value(file("${projectDir}/bin/pose_solver_prepare.py", checkIfExists: true))
         )
 
         // ── Constraint-driven docking ───────────────────────────────────
@@ -494,7 +494,7 @@ workflow MAIN_PIPELINE {
             params.pose_solver_global_interp,
             params.pose_solver_interp_weight,
             params.pose_solver_contig_design_region,
-            Channel.value(file("${projectDir}/bin/pose_solver.py"))
+            Channel.value(file("${projectDir}/bin/pose_solver.py", checkIfExists: true))
         )
 
         // ── Interface metrics on the solved pose (BSA, gap-index,
@@ -503,7 +503,7 @@ workflow MAIN_PIPELINE {
             POSE_SOLVE.out.posed_pdb,
             params.receptor_chain,
             params.effector_chain,
-            Channel.value(file("${projectDir}/bin/pose_interface_metrics.py"))
+            Channel.value(file("${projectDir}/bin/pose_interface_metrics.py", checkIfExists: true))
         )
 
         // ── Diagnostic plot suite (5 plots) ─────────────────────────────
@@ -514,7 +514,7 @@ workflow MAIN_PIPELINE {
             POSE_SOLVE.out.posed_pdb,
             params.receptor_chain,
             params.effector_chain,
-            Channel.value(file("${projectDir}/bin/pose_solver_plots.py"))
+            Channel.value(file("${projectDir}/bin/pose_solver_plots.py", checkIfExists: true))
         )
 
         // ── Stop-and-resume gate ────────────────────────────────────────
@@ -541,7 +541,7 @@ workflow MAIN_PIPELINE {
             params.contigs,
             rec_trim_mapping_ch,
             eff_trim_mapping_ch,
-            Channel.value(file("${projectDir}/bin/build_contigs.py"))
+            Channel.value(file("${projectDir}/bin/build_contigs.py", checkIfExists: true))
         )
 
         // Hotspot for RFDiffusion: user-supplied only.  No auto-derivation
@@ -577,7 +577,7 @@ workflow MAIN_PIPELINE {
         RESOLVE_CONTIGS(
             rfdiff_pdb_ch,
             params.contigs,
-            Channel.value(file("${projectDir}/bin/rfdiffusion_contigs.py"))
+            Channel.value(file("${projectDir}/bin/resolve_contigs.py", checkIfExists: true))
         )
         contigs_ch = RESOLVE_CONTIGS.out.resolved_contigs
             .map { it.text.trim() }
@@ -626,9 +626,9 @@ workflow MAIN_PIPELINE {
         contigs_ch,
         hotspot_ch,
         Channel.value(params.design_chain),
-        Channel.value(file("${projectDir}/bin/rfd4_prep.py")),
-        Channel.value(file("${projectDir}/bin/rfd4_spec.py")),
-        Channel.value(file("${projectDir}/bin/contig_spec.py"))
+        Channel.value(file("${projectDir}/bin/rfd4_prep.py", checkIfExists: true)),
+        Channel.value(file("${projectDir}/bin/rfd4_spec.py", checkIfExists: true)),
+        Channel.value(file("${projectDir}/bin/contig_spec.py", checkIfExists: true))
     )
 
     RFD4_GENERATE(
@@ -649,7 +649,7 @@ workflow MAIN_PIPELINE {
         params.effector_chain,
         params.rfdiff_contact_cutoff,
         params.min_design_region_contact_frac,
-        Channel.value(file("${projectDir}/bin/rfd4_filter.py"))
+        Channel.value(file("${projectDir}/bin/rfd4_filter.py", checkIfExists: true))
     )
 
     // =====================================================================
@@ -671,7 +671,7 @@ workflow MAIN_PIPELINE {
             params.num_seqs - 1,
             params.receptor_chain,
             params.effector_chain,
-            Channel.value(file("${projectDir}/bin/rfd4_filter.py"))
+            Channel.value(file("${projectDir}/bin/rfd4_filter.py", checkIfExists: true))
         )
 
         design_fastas_ch = RFD4_FILTER.out.fastas
@@ -741,8 +741,8 @@ workflow MAIN_PIPELINE {
     NEGSTEER_DERIVE_INDICES(
         design_pdb_map_ch.map { stem, pdb -> pdb },
         RFD4_FILTER.out.metrics.first(),   // value-channel broadcast
-        Channel.value(file("${projectDir}/bin/derive_design_region.py")),
-        Channel.value(file("${projectDir}/bin/derive_true_interface.py"))
+        Channel.value(file("${projectDir}/bin/derive_design_region.py", checkIfExists: true)),
+        Channel.value(file("${projectDir}/bin/derive_true_interface.py", checkIfExists: true))
     )
 
     // NEGSTEER_DERIVE_INDICES emits tuple(stem, design_region, true_iface)
@@ -845,7 +845,7 @@ workflow MAIN_PIPELINE {
             params.receptor_chain,
             params.effector_chain,
             params.negsteer_contact_cutoff,
-            Channel.value(file("${projectDir}/bin/derive_input_design_region.py"))
+            Channel.value(file("${projectDir}/bin/derive_input_design_region.py", checkIfExists: true))
         )
 
         // Build a 2-element input channel for NEGSTEER_CONTROLS.  Each
@@ -876,7 +876,7 @@ workflow MAIN_PIPELINE {
             params.negsteer_postprocess_rmsd_threshold,
             params.negsteer_postprocess_metric_column,
             params.negsteer_postprocess_contact_cutoff,
-            Channel.value(file("${projectDir}/bin/build_control_sequences.py"))
+            Channel.value(file("${projectDir}/bin/build_control_sequences.py", checkIfExists: true))
         )
 
         // Mix steered + control workdirs into one channel feeding the
@@ -919,7 +919,7 @@ workflow MAIN_PIPELINE {
         // sequence likelihood of its own -- its seq_logits head is used
         // only for a training loss and never written out -- so there is
         // nothing to join here and the process takes its NO_FILE sentinel.
-        Channel.value(file("${projectDir}/bin/NO_FILE"))
+        Channel.value(file("${projectDir}/bin/NO_FILE", checkIfExists: true))
     )
 
     // ── Step 4b: Diagnostic plots from cross_summary + per-sequence
@@ -943,13 +943,13 @@ workflow MAIN_PIPELINE {
             NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
             per_sequence_workdirs_ch,
             DERIVE_INPUT_INDICES.out.design_region.first(),
-            Channel.value(file("${projectDir}/bin/negsteer_plots.py"))
+            Channel.value(file("${projectDir}/bin/negsteer_plots.py", checkIfExists: true))
         )
     }
     NEGSTEER_WITHIN_SEQUENCE_PLOTS(
         NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
         per_sequence_workdirs_ch,
-        Channel.value(file("${projectDir}/bin/negsteer_within_sequence_plots.py"))
+        Channel.value(file("${projectDir}/bin/negsteer_within_sequence_plots.py", checkIfExists: true))
     )
 
     // =====================================================================
@@ -977,7 +977,7 @@ workflow MAIN_PIPELINE {
     NEGSTEER_INTERFACE_METRICS(
         NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
         per_sequence_workdirs_ch,
-        Channel.value(file("${projectDir}/bin/compute_interface_metrics.py"))
+        Channel.value(file("${projectDir}/bin/compute_interface_metrics.py", checkIfExists: true))
     )
     extended_csv_ch = NEGSTEER_INTERFACE_METRICS.out.extended_csv
 
@@ -985,7 +985,7 @@ workflow MAIN_PIPELINE {
     EXTRACT_SURVIVOR_MANIFEST(
         extended_csv_ch,
         per_sequence_workdirs_ch,
-        Channel.value(file("${projectDir}/bin/extract_survivor_manifest.py"))
+        Channel.value(file("${projectDir}/bin/extract_survivor_manifest.py", checkIfExists: true))
     )
 
     // ── Fan-out: one record per survivor ──────────────────────────────
@@ -1014,7 +1014,7 @@ workflow MAIN_PIPELINE {
     }
     NEGSTEER_BIOPHYSICAL_METRICS(
         biophysical_input_ch,
-        Channel.value(file("${projectDir}/bin/run_biophysical_metrics.py"))
+        Channel.value(file("${projectDir}/bin/run_biophysical_metrics.py", checkIfExists: true))
     )
 
     // ── Rosetta stream ────────────────────────────────────────────────
@@ -1028,12 +1028,12 @@ workflow MAIN_PIPELINE {
     // tasks.  Value channel re-emits per consumer so each fan-out
     // task gets its own staged copy in its work dir.
     fastrelax_xml_ch = Channel.value(
-        file("${projectDir}/bin/fastrelax_for_ia.xml")
+        file("${projectDir}/bin/fastrelax_for_ia.xml", checkIfExists: true)
     )
     NEGSTEER_ROSETTA_METRICS(
         rosetta_input_ch,
         fastrelax_xml_ch,
-        Channel.value(file("${projectDir}/bin/run_rosetta_metrics.py"))
+        Channel.value(file("${projectDir}/bin/run_rosetta_metrics.py", checkIfExists: true))
     )
 
     // ── Merge the three streams into the final survivors CSV ──────────
@@ -1050,7 +1050,7 @@ workflow MAIN_PIPELINE {
         [],
         NEGSTEER_BIOPHYSICAL_METRICS.out.summary_csv.collect(),
         NEGSTEER_ROSETTA_METRICS.out.summary_csv.collect(),
-        Channel.value(file("${projectDir}/bin/merge_orthogonal_metrics.py"))
+        Channel.value(file("${projectDir}/bin/merge_orthogonal_metrics.py", checkIfExists: true))
     )
 
     // ── Orthogonal-metrics diagnostic plots ───────────────────────────
@@ -1061,7 +1061,7 @@ workflow MAIN_PIPELINE {
     ORTHOG_PLOTS(
         NEGSTEER_ORTHOGONAL_METRICS.out.final_csv,
         NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
-        Channel.value(file("${projectDir}/bin/orthogonal_metrics_plots.py")),
+        Channel.value(file("${projectDir}/bin/orthogonal_metrics_plots.py", checkIfExists: true)),
     )
 
     // Terminal outputs:
@@ -1292,7 +1292,7 @@ workflow NEGSTEER_ONLY {
             params.negsteer_postprocess_rmsd_threshold,
             params.negsteer_postprocess_metric_column,
             params.negsteer_postprocess_contact_cutoff,
-            Channel.value(file("${projectDir}/bin/build_control_sequences.py"))
+            Channel.value(file("${projectDir}/bin/build_control_sequences.py", checkIfExists: true))
         )
 
         all_workdirs_ch = NEGSTEER_RUN_ONE.out.per_sequence_workdir
@@ -1322,13 +1322,13 @@ workflow NEGSTEER_ONLY {
             NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
             per_sequence_workdirs_ch,
             Channel.value(file("${controls_dir}/input_design_region.txt")),
-            Channel.value(file("${projectDir}/bin/negsteer_plots.py"))
+            Channel.value(file("${projectDir}/bin/negsteer_plots.py", checkIfExists: true))
         )
     }
     NEGSTEER_WITHIN_SEQUENCE_PLOTS(
         NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
         per_sequence_workdirs_ch,
-        Channel.value(file("${projectDir}/bin/negsteer_within_sequence_plots.py"))
+        Channel.value(file("${projectDir}/bin/negsteer_within_sequence_plots.py", checkIfExists: true))
     )
 
     // -- Step 5: orthogonal metrics ----------------------------------
@@ -1345,14 +1345,14 @@ workflow NEGSTEER_ONLY {
         NEGSTEER_INTERFACE_METRICS(
             NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
             per_sequence_workdirs_ch,
-            Channel.value(file("${projectDir}/bin/compute_interface_metrics.py"))
+            Channel.value(file("${projectDir}/bin/compute_interface_metrics.py", checkIfExists: true))
         )
         extended_csv_ch = NEGSTEER_INTERFACE_METRICS.out.extended_csv
 
         EXTRACT_SURVIVOR_MANIFEST(
             extended_csv_ch,
             per_sequence_workdirs_ch,
-            Channel.value(file("${projectDir}/bin/extract_survivor_manifest.py"))
+            Channel.value(file("${projectDir}/bin/extract_survivor_manifest.py", checkIfExists: true))
         )
 
         manifest_records_ch = EXTRACT_SURVIVOR_MANIFEST.out.manifest
@@ -1367,7 +1367,7 @@ workflow NEGSTEER_ONLY {
         }
         NEGSTEER_BIOPHYSICAL_METRICS(
             biophysical_input_ch,
-            Channel.value(file("${projectDir}/bin/run_biophysical_metrics.py"))
+            Channel.value(file("${projectDir}/bin/run_biophysical_metrics.py", checkIfExists: true))
         )
 
         rosetta_input_ch = manifest_records_ch.map { rec ->
@@ -1375,8 +1375,8 @@ workflow NEGSTEER_ONLY {
         }
         NEGSTEER_ROSETTA_METRICS(
             rosetta_input_ch,
-            Channel.value(file("${projectDir}/bin/fastrelax_for_ia.xml")),
-            Channel.value(file("${projectDir}/bin/run_rosetta_metrics.py"))
+            Channel.value(file("${projectDir}/bin/fastrelax_for_ia.xml", checkIfExists: true)),
+            Channel.value(file("${projectDir}/bin/run_rosetta_metrics.py", checkIfExists: true))
         )
 
         NEGSTEER_ORTHOGONAL_METRICS(
@@ -1387,13 +1387,13 @@ workflow NEGSTEER_ONLY {
         [],
             NEGSTEER_BIOPHYSICAL_METRICS.out.summary_csv.collect(),
             NEGSTEER_ROSETTA_METRICS.out.summary_csv.collect(),
-            Channel.value(file("${projectDir}/bin/merge_orthogonal_metrics.py"))
+            Channel.value(file("${projectDir}/bin/merge_orthogonal_metrics.py", checkIfExists: true))
         )
 
         ORTHOG_PLOTS(
             NEGSTEER_ORTHOGONAL_METRICS.out.final_csv,
             NEGSTEER_CROSS_SEQUENCE.out.cross_summary,
-            Channel.value(file("${projectDir}/bin/orthogonal_metrics_plots.py")),
+            Channel.value(file("${projectDir}/bin/orthogonal_metrics_plots.py", checkIfExists: true)),
         )
     }
 }
