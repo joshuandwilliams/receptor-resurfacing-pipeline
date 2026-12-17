@@ -99,6 +99,31 @@ params.rfdiff_interface_weight = 1.0         // interface_ncontacts weight (0 to
 params.rfdiff_rog_weight       = 0.5         // monomer_ROG weight (0 to disable)
 params.rfdiff_rog_min_dist     = 5           // monomer_ROG minimum Rg floor (Å)
 
+// ── RFD4-Proteina ───────────────────────────────────────────────────────
+// num_designs above is shared: one RFD4 attempt yields one backbone and one
+// sequence together, so it maps to rfd4-generate's num_replicates.
+// Chain to redesign.  Empty means "pick the chain carrying de novo
+// segments", which is what every contig in this repo wants.  Empty rather
+// than null on purpose: these are passed as Channel.value in the per-module
+// harness, and Channel.value(null) never emits, so a null here deadlocks the
+// process waiting on a channel that will never bind.
+params.design_chain          = ""
+params.rfd4_batch_size       = 8      // "8 is a good place to start" per RFD4's
+                                      // own run-the-model guide; drop to 1 to
+                                      // bisect an out-of-memory failure
+// Both default to the values baked into containers/rfd4-proteina.def, so the
+// image's own cache satisfies them with HF_HUB_OFFLINE=1 and no network.
+params.rfd4_hf_path          = "nvidia/RFD4-Proteina"
+params.rfd4_hf_revision      = "a06e2509c7033b010fc43614e9fd840303588502"
+// Hydra-style bracketed list.  `cms` gates contact_molecular_surface, the
+// column top-N selection ranks on.  `3d_coordinate_conditioning` gates
+// design_motif_allatom_rmsd, which is motif RMSD computed against the
+// conditioned ground truth with no refolding oracle.  `design` gates the
+// validity and composition metrics.
+params.rfd4_metrics_tags     = "[design,cms,3d_coordinate_conditioning]"
+params.rfd4_recycle_strategy = "medium/front_loaded"  // RFD4's documented
+                                      // preset for protein-protein interfaces
+
 // ── Rosetta pre-validation ──────────────────────────────────────────────
 params.sc_threshold       = 0.62   // Min shape complementarity to pass (Overath et al., 2025)
 params.stop_after_rosetta = false  // Stop pipeline after Rosetta Sc filtering; resume with -resume
