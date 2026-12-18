@@ -346,7 +346,9 @@ def test_main_reports_a_malformed_design_rather_than_half_writing(tmp_path,
                                                                   capsys):
     designs = tmp_path / "designs"
     designs.mkdir()
-    write_cif(designs / "bad.cif", two_chain_atoms(), with_src=False)
+    # design_0, not "bad": the stem guard runs first, and this test is
+    # about the provenance column rather than the name.
+    write_cif(designs / "design_0.cif", two_chain_atoms(), with_src=False)
     rc = rf.main([
         "--design-dir", str(designs), "--design-chain", "A",
         "--effector-chain", "B",
@@ -434,3 +436,47 @@ def test_fasta_only_reports_a_malformed_cif(tmp_path, capsys):
                   "--fasta-dir", str(tmp_path / "f")])
     assert rc == 1
     assert rf.SA_SRC_COLUMN in capsys.readouterr().err
+
+
+# ── The design-stem guard ────────────────────────────────────────────
+
+
+@pytest.mark.logic
+@pytest.mark.parametrize("stem", ["design_0", "design_7", "design_63"])
+def test_a_well_formed_design_stem_is_accepted(stem):
+    assert rf.check_design_stem(stem) is None
+
+
+@pytest.mark.logic
+@pytest.mark.parametrize("stem", [
+    "rfd4_short_test_0",      # named after the project, the real regression
+    "design",                 # no replicate index
+    "design_0_extra",
+    "Design_0",
+])
+def test_a_stem_the_joins_would_drop_is_refused(stem):
+    """main.nf parses ^(design_\\d+)_seq_\\d+$ and silently drops anything
+    else, so the whole steering half runs on an empty channel and Nextflow
+    still reports success. That is caught here instead."""
+    with pytest.raises(rf.Rfd4FilterError, match="design_<N>"):
+        rf.check_design_stem(stem)
+
+
+@pytest.mark.logic
+def test_main_refuses_a_run_whose_stems_would_be_dropped(tmp_path, capsys):
+    designs = tmp_path / "designs"
+    designs.mkdir()
+    write_cif(designs / "rfd4_short_test_0_generated.cif", two_chain_atoms())
+    rc = rf.main([
+        "--design-dir", str(designs), "--design-chain", "A",
+        "--effector-chain", "B",
+        "--out-metrics", str(tmp_path / "m.json"),
+        "--out-summary", str(tmp_path / "s.json"),
+        "--split-dir", str(tmp_path / "split"),
+        "--fasta-dir", str(tmp_path / "fastas"),
+        "--passing-list", str(tmp_path / "p.txt"),
+    ])
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "design_<N>" in err and "--name design" in err
+    assert not (tmp_path / "m.json").exists()

@@ -78,7 +78,7 @@ process RFD4_PREP {
             ${chain_arg} \\
             --out-cif prepared.cif \\
             --out-spec spec.json \\
-            --name ${params.project_name}
+            --name design
     """
 
     // The spec's `input` field is a bare filename, so the two files travel
@@ -88,7 +88,7 @@ process RFD4_PREP {
     """
     printf 'data_stub\\n#\\n' > prepared.cif
     cat > spec.json <<'JSON'
-    {"${params.project_name}": {"input": "prepared.cif",
+    {"design": {"input": "prepared.cif",
       "contig": "A1-10, 5, A20-30, /0, B1-40",
       "conditions": {"C_CRD": {"true": [{"select": "sel('A')"}]},
                      "C_SEQ": {"true": [{"select": "sel('A')"}]}}}}
@@ -169,18 +169,18 @@ process RFD4_GENERATE {
     // them.
     stub:
     """
-    mkdir -p inference_samples/${params.project_name} inference_metrics
-
-    for i in \$(seq 0 \$(( ${num_designs} - 1 ))); do
-        printf 'data_design_\${i}\\n#\\n' \\
-            > inference_samples/${params.project_name}/design_\${i}_generated.cif
-    done
-
+    mkdir -p inference_metrics
     printf 'example_id,designed_structure_path,seed\\n' \\
         > inference_metrics/per_example_metrics.csv
+
+    # One directory per example id, named for it, holding
+    # <example_id>_generated.cif -- the layout a real run writes.
     for i in \$(seq 0 \$(( ${num_designs} - 1 ))); do
-        printf 'design_%s,inference_samples/${params.project_name}/design_%s_generated.cif,%s\\n' \\
-            "\${i}" "\${i}" "\${i}" >> inference_metrics/per_example_metrics.csv
+        mkdir -p "inference_samples/design_\${i}"
+        printf 'data_design_\${i}\\n#\\n' \\
+            > "inference_samples/design_\${i}/design_\${i}_generated.cif"
+        printf 'design_%s,inference_samples/design_%s/design_%s_generated.cif,%s\\n' \\
+            "\${i}" "\${i}" "\${i}" "\${i}" >> inference_metrics/per_example_metrics.csv
     done
     """
 }

@@ -56,11 +56,20 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
+# Every downstream join keys on this. main.nf parses a FASTA name with
+# ^(design_\d+)_seq_\d+$ and silently drops anything else, so a stem in any
+# other shape does not fail, it steers nothing and Nextflow calls that
+# success. Checked here instead, where it can say what to do about it.
+DESIGN_STEM = re.compile(r"^design_\d+$")
+
 __all__ = [
     "Rfd4FilterError",
+    "DESIGN_STEM",
+    "check_design_stem",
     "SA_SRC_COLUMN",
     "read_atom_table",
     "design_residues",
@@ -135,6 +144,28 @@ def read_atom_table(path) -> List[dict]:
             "src": str(row[7]).strip(),
         })
     return out
+
+
+def check_design_stem(name: str) -> None:
+    """Refuse a design stem the downstream joins would silently drop.
+
+    rfd4-generate names each output after its example id, and
+    ConditionSpecDataset appends ``_<i>`` per replicate at every replicate
+    count, so an example named ``design`` yields ``design_0``, ``design_1``
+    and so on. Naming it anything else -- the project name, say -- yields
+    stems that main.nf's regex rejects, and the whole steering half then
+    runs on an empty channel without erroring.
+    """
+    if DESIGN_STEM.match(name):
+        return
+    raise Rfd4FilterError(
+        f"design stem {name!r} is not of the form design_<N>, so every "
+        f"downstream join would drop it and negative steering would run on "
+        f"nothing while still reporting success.  rfd4-generate names its "
+        f"outputs after the example id in the condition spec, so pass "
+        f"`--name design` to bin/rfd4_prep.py rather than a run-specific "
+        f"name."
+    )
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -381,6 +412,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if name.endswith("_generated"):
             name = name[: -len("_generated")]
         try:
+            check_design_stem(name)
             atoms = read_atom_table(path)
             entry = build_entry(
                 name, atoms, args.design_chain, args.effector_chain,
