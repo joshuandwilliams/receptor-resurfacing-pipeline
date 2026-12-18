@@ -135,7 +135,11 @@ process RFD4_GENERATE {
 
     output:
     path "inference_samples/**/*.cif",            emit: designs
-    path "inference_metrics/*.csv",               emit: metrics, optional: true
+    // Named, not globbed. A real run writes aggregated_metrics.csv beside
+    // per_example_metrics.csv, and a glob emit puts BOTH filenames into
+    // ${metrics_csv} wherever it is interpolated as one value.
+    path "inference_metrics/per_example_metrics.csv", emit: metrics, optional: true
+    path "inference_metrics/*.csv",               emit: all_metrics, optional: true
     path "inference_samples/**/*_generated.cif",  emit: generated, optional: true
 
     script:
@@ -170,6 +174,10 @@ process RFD4_GENERATE {
     stub:
     """
     mkdir -p inference_metrics
+    # Both files, because a real run writes aggregated_metrics.csv beside
+    # per_example_metrics.csv. A stub narrower than the run it stands in for
+    # cannot catch a consumer that breaks on the second file.
+    printf 'task,n\\n' > inference_metrics/aggregated_metrics.csv
     printf 'example_id,designed_structure_path,seed\\n' \\
         > inference_metrics/per_example_metrics.csv
 
@@ -398,17 +406,23 @@ process RFD4_SELECT {
     path "sequence_metadata.csv",   emit: metadata
 
     script:
-    def metrics_arg = metrics_csv.name == 'NO_FILE'
-        ? ''
-        : "--metrics-csv ${metrics_csv}"
     """
     mkdir -p fasta_in
     for f in ${fastas}; do cp "\$f" fasta_in/; done
 
+    # Resolved by name from whatever was staged rather than interpolated,
+    # so more than one staged CSV cannot become two words in one flag.
+    if [ -f per_example_metrics.csv ]; then
+        METRICS_ARG="--metrics-csv per_example_metrics.csv"
+    else
+        METRICS_ARG=""
+        echo "NOTE: no per_example_metrics.csv staged; ranking falls back to name order"
+    fi
+
     singularity exec --bind \${PWD}:\${PWD} ${params.boltz2_container} \\
         python ${select_script} \\
             --fasta-dir fasta_in \\
-            ${metrics_arg} \\
+            \${METRICS_ARG} \\
             --out-dir selected \\
             --out-report selection_report.txt \\
             --out-metadata sequence_metadata.csv \\
