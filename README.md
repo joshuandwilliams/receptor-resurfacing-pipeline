@@ -48,12 +48,11 @@ a dozen defensive guards whose condition an earlier filter in the same function
 has already excluded. None of them is reachable by any input.
 
 The `check_test_run` tier is separate and is not in that figure. It asserts
-against a finished pipeline run and needs `RECEPTOR_OUTPUT_ROOT`, a GPU and the
+against a finished pipeline run and needs `RECEPTOR_STAGE_OUTPUT_ROOT`, a GPU and the
 Singularity images, so CI deselects its 273 tests.
 
-All work is on `main`. It is the only branch. The `phase4-impl` and
-`remediation` branches were deleted once every one of their commits was on
-`main`.
+`replace/rfd4-proteina-for-rfdiffusion-mpnn` carries the RFD4-Proteina swap
+and is not yet merged. Everything else is on `main`.
 
 [`notes/codebase_remediation_plan.md`](https://github.com/joshuandwilliams/resurfacing-experiments/blob/main/notes/codebase_remediation_plan.md)
 plans the remediation this codebase is going through.
@@ -195,7 +194,7 @@ pytest -m logic
 sbatch tests/<module>/run_test_<module>.slurm.sh
 
 # Cohort-level characterization on HPC
-RECEPTOR_OUTPUT_ROOT=<run-output-dir> pytest -m check_test_run
+RECEPTOR_STAGE_OUTPUT_ROOT=<run-output-dir> pytest -m check_test_run
 ```
 
 See [`tests/characterization/README.md`](tests/characterization/README.md)

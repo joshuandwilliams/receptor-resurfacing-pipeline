@@ -95,6 +95,14 @@ def stage_output_root() -> Callable[[str], Path]:
             raise KeyError(
                 f"Unknown stage {stage!r}; valid stages: {sorted(STAGE_ROOTS)}"
             )
+        # A full pipeline run publishes the same per-stage subdirectories a
+        # harness does -- negative_steering/, orthogonal_metrics/, plots/ --
+        # so one can stand in for all of them. Without this the only way to
+        # exercise the tier against a real run was to symlink each
+        # receptor_resurfacing_results/ at it by hand, per checkout.
+        override = os.environ.get("RECEPTOR_STAGE_OUTPUT_ROOT")
+        if override:
+            return Path(override)
         path = _REPO_ROOT / STAGE_ROOTS[stage] / "receptor_resurfacing_results"
         how_to_populate = (
             f"Run tests/{stage}/run_test_{stage}.slurm.sh on HPC and sync the "

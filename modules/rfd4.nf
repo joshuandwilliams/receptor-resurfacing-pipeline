@@ -139,8 +139,6 @@ process RFD4_GENERATE {
     // per_example_metrics.csv, and a glob emit puts BOTH filenames into
     // ${metrics_csv} wherever it is interpolated as one value.
     path "inference_metrics/per_example_metrics.csv", emit: metrics, optional: true
-    path "inference_metrics/*.csv",               emit: all_metrics, optional: true
-    path "inference_samples/**/*_generated.cif",  emit: generated, optional: true
 
     script:
     def ckpt_args = params.rfd4_hf_revision
@@ -234,8 +232,8 @@ process RFD4_FILTER {
 
     output:
     path "rfd4_metrics.json",   emit: metrics
-    path "filter_summary.json", emit: filter_summary
-    path "passing_designs.txt", emit: passing_list
+    path "filter_summary.json"
+    path "passing_designs.txt"
     path "split/*.pdb",         emit: split_pdbs
     path "fastas/*.fasta",      emit: fastas
 
@@ -402,8 +400,8 @@ process RFD4_SELECT {
 
     output:
     path "selected/*.fasta",        emit: selected, optional: true
-    path "selection_report.txt",    emit: report
-    path "sequence_metadata.csv",   emit: metadata
+    path "selection_report.txt"
+    path "sequence_metadata.csv"
 
     script:
     """
