@@ -331,10 +331,13 @@ process RFD4_INVERSE_FOLD {
             out_dir=./ifold \\
             '~metrics'
 
+    # A read loop rather than find -exec. Groovy rejects the
+    # backslash-semicolon form inside a triple-quoted script block, and the
+    # `+` form requires {} as its final argument, so `cp {} dir/ +` is
+    # invalid find syntax and fails with "missing argument to `-exec'".
+    # This needs neither.
     mkdir -p ifold_cifs
-    # `-exec ... +` rather than the backslash-semicolon form: Groovy
-    # rejects that escape inside a triple-quoted script block.
-    find ifold -name '*.cif' -exec cp {} ifold_cifs/ +
+    find ifold -name '*.cif' | while read -r f; do cp "\$f" ifold_cifs/; done
 
     singularity exec --bind \${PWD}:\${PWD} ${params.boltz2_container} \\
         python ${filter_script} \\
