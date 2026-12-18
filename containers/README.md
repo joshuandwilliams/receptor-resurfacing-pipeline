@@ -46,11 +46,11 @@ pytest 9.2.0, pytest-cov 7.1.0, pandas 3.1.1, numpy 2.4.6, scipy 1.17.1,
 gemmi 0.7.5, Pillow 13.0.0, scikit-image 0.26.0, biopython 1.88 and
 matplotlib 3.11.2, read back off the built image.
 
-The other four `.def` files are not ported. `boltz2_negsteer.def` builds the
+The other `.def` files are not ported. `boltz2_negsteer.def` builds the
 Boltz-2 image, and the negative-steering engine it was built for is a separate
-repository now with its own published image. `HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.def`,
-`Rosetta.def` and `NextFlow.def` build images that are large, rarely rebuilt
-and currently working.
+repository now with its own published image. `Rosetta.def`, `NextFlow.def` and
+`rfd4-proteina.def` build images that are large, rarely rebuilt and currently
+working.
 
 This directory holds the Singularity definition (`.def`) files that build the
 container images used by the pipeline. The `.def` files are version-controlled.
@@ -79,7 +79,7 @@ cd containers/
 IMAGES=/path/to/your/singularity/images     # e.g. "$HOME/singularity" on many
                                             # SLURM sites
 ln -s "$IMAGES"/NextFlow/NextFlow.img                                                                   NextFlow.img
-ln -s "$IMAGES"/HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2/HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.img     HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.img
+ln -s "$IMAGES"/RFD4-Proteina/rfd4-proteina.img                                                          rfd4-proteina.img
 ln -s "$IMAGES"/Rosetta/Rosetta.img                                                                     Rosetta.img
 ln -s "$IMAGES"/Boltz1_Boltz2_Chai1_ColabFold/boltz2_negsteer.img                                       boltz2_negsteer.img
 ln -s "$IMAGES"/pytest/pytest_runner.img                                                                pytest_runner.img
@@ -91,7 +91,6 @@ Expected filenames (must match exactly):
 | Symlink / file in `containers/`              | Provides                          |
 | -------------------------------------------- | --------------------------------- |
 | `NextFlow.img`                               | `params` — Nextflow runner image  |
-| `HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.img`| `params.rfdiff_container`          |
 | `rfd4-proteina.img`                          | `params.rfd4_container`            |
 | `Rosetta.img`                                | `params.rosetta_container`        |
 | `boltz2_negsteer.img`                        | `params.boltz2_container`         |
@@ -112,7 +111,6 @@ confirm every symlink resolves and every tool inside the images is reachable.
 | `.def` file              | Pipeline stage(s) / module(s) consuming it                                                                                                                                                                                                                                                                                                                                                                                       | Python | Contents                                                                                                                                                                                                                          |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NextFlow.def`           | Workflow runner (`scripts/run_pipeline.slurm.sh` and every `tests/*/run_test_*.slurm.sh` invokes `nextflow` from this image; modules themselves do not reference it).                                                                                                                                                                                                                                                                   | n/a    | Java 17 (OpenJDK headless) + Nextflow 25.10.4 dist binary, with `nf-tower` plugin pre-cached and `NXF_OFFLINE=true`.                                                                                                              |
-| `HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.def` | `params.rfdiff_container` — used by `rfdiffusion.nf`, `proteinmpnn.nf`, `preprocessing.nf`, `pose_solver.nf`, the plotting steps in `negative_steering.nf` and `negsteer_orthogonal_metrics.nf`.                                                                                                                                                                                                                                       | 3.10   | PyTorch 2.4.0 + CUDA 12.4, RFDiffusion (with model weights + schedules), ProteinMPNN, ColabDesign v1.1.1, DGL, e3nn 0.5.5, HADDOCK3 (bundled CNS binary) + OpenMM 8.2 + pdbfixer, MMseqs2; numpy / scipy / pandas / biopython / py3Dmol. |
 | `rfd4-proteina.def`      | `params.rfd4_container` — used by `rfd4.nf`. Docker-bootstrap port of the maintainers' own Dockerfile at tag `v0.0.3`, same pinned base digest, built for the `cu12` accelerator profile. BSD-3-Clause for both code and weights.                                                                                                                                                                                                                                                                  | 3.12   | PyTorch 2.14.1+cu126, RFD4-Proteina with its 1.74 GB model bundle baked at `/opt/rfd4/cache/huggingface` and `HF_HUB_OFFLINE=1` (so compute nodes need no network), atomworks, tmol physics kernels. No PyRosetta, so the `rosetta_developability` metric cannot run; no AlphaFold3 or OpenFold3, so refolding metrics cannot run and the pipeline passes `'~metrics/refolding_oracles'`. |
 | `Rosetta.def`            | `params.rosetta_container` — used by `rosetta_filtering.nf` and `negsteer_rosetta_metrics.nf`.                                                                                                                                                                                                                                                                                                                                  | 3.12   | Rosetta 3.15 source build, release mode, four apps only: `rosetta_scripts`, `score_jd2`, `InterfaceAnalyzer`, `relax`. Plus numpy / scipy / pandas / biopython / matplotlib for analysis.                                         |
 | `boltz2_negsteer.def`    | `params.boltz2_container` — used by `negative_steering.nf`, `negsteer_biophysical_metrics.nf`, `negsteer_orthogonal_metrics.nf` (DockQ step), `negsteer_interface_metrics.nf`, `negsteer_controls.nf`, `negsteer_manifest.nf`, and the post-processing step in `negsteer_af3_nomsa.nf`.                                                                                                                                            | 3.11   | Boltz-2 (with pre-downloaded weights: `boltz2_conf.ckpt`, `boltz2_aff.ckpt`, `mols/`), PyTorch 2.6.0+cu124 against system-level CUDA 12.8 runtime, cuEquivariance 0.9.1 (cu12) kernels, trifast 0.1.13, DockQ, freesasa, MDAnalysis, gemmi, scikit-learn. |
@@ -131,7 +129,6 @@ sudo singularity build <name>.img <name>.def
 For example:
 
 ```bash
-sudo singularity build HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.img  HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.def
 sudo singularity build Rosetta.img            Rosetta.def
 sudo singularity build boltz2_negsteer.img    boltz2_negsteer.def
 sudo singularity build NextFlow.img           NextFlow.def
@@ -153,6 +150,6 @@ Build-time notes:
 - `Rosetta.def` compiles Rosetta 3.15 from source (~5 GB download, then a
   multi-hour `scons -j8` build). The `bin/` entries are symlinks into
   `build/`, so do **not** delete `build/` post-compile.
-- `HADDOCK_RFDiffusion_ProteinMPNN_MMseqs2.def` downloads RFDiffusion weights
-  and schedules into `/opt/RFdiffusion/`. HADDOCK3 ships its own CNS binary via
-  the PyPI wheel.
+- `rfd4-proteina.def` bakes the model bundle into the image at
+  `/opt/rfd4/cache/huggingface` with `HF_HUB_OFFLINE=1`, so a compute node
+  needs no network and the design stages need no weights path.

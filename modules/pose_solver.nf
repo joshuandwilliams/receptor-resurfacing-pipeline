@@ -57,7 +57,7 @@ process POSE_SOLVER_PREPARE {
 
     script:
     """
-    singularity exec --bind \${PWD}:\${PWD} ${params.rfdiff_container} \\
+    singularity exec --bind \${PWD}:\${PWD} ${params.boltz2_container} \\
         python ${prepare_script} \\
             --receptor ${receptor_pdb} \\
             --effector ${effector_pdb} \\
@@ -128,7 +128,7 @@ process POSE_SOLVE {
     def contig_arg   = contig_design_region
                        ? "--contig-design-region '${contig_design_region}'" : ""
     """
-    singularity exec --bind \${PWD}:\${PWD} ${params.rfdiff_container} \\
+    singularity exec --bind \${PWD}:\${PWD} ${params.boltz2_container} \\
         python ${solver_script} \\
             --binder ${receptor_pdb} \\
             --target ${effector_pdb} \\
@@ -256,7 +256,7 @@ process POSE_SOLVER_PLOTS {
     singularity exec \\
         --bind \${PWD}:\${PWD} \\
         --env MPLCONFIGDIR=/tmp \\
-        ${params.rfdiff_container} \\
+        ${params.boltz2_container} \\
         python ${plots_script} \\
             --results-json ${results_json} \\
             --metrics-json ${metrics_json} \\
@@ -317,7 +317,7 @@ process BUILD_CONTIGS {
 
     script:
     """
-    singularity exec --bind \${PWD}:\${PWD} ${params.rfdiff_container} \\
+    singularity exec --bind \${PWD}:\${PWD} ${params.boltz2_container} \\
         python ${build_script} \\
             --complex ${complex_pdb} \\
             --receptor-chain ${receptor_chain} \\
@@ -329,7 +329,7 @@ process BUILD_CONTIGS {
 
     // updated_params.json is parsed in Groovy by main.nf, which splits
     // receptor_seq, effector_seq and receptor_start_pdb into three value
-    // channels.  It is the Branch A counterpart of EXTRACT_SEQUENCES's
+    // channels.  It is the Branch A counterpart of the sequence JSON
     // sequences.json and must carry the same three keys.
     //
     // updated_contigs.txt echoes the user string.  The real script

@@ -502,7 +502,7 @@ process NEGSTEER_CROSS_SEQUENCE {
  *     DERIVE_INPUT_INDICES; used by the mutation-impact plot to
  *     shade design-region positions on the input PDB.
  *
- * Container: rfdiff_container — plotting only needs matplotlib /
+ * Container: boltz2_container — plotting only needs matplotlib /
  * numpy / stdlib, mirroring MPNN_PLOTS / RFDIFFUSION_PLOTS.  Does
  * NOT need boltz2_container.  Confidence-cascade thresholds match
  * extract_passing.py defaults; override via params if needed.
@@ -540,7 +540,7 @@ process NEGSTEER_PLOTS {
     singularity exec \\
         --bind \${PWD}:\${PWD} \\
         --env MPLCONFIGDIR=/tmp \\
-        ${params.rfdiff_container} \\
+        ${params.boltz2_container} \\
         python ${plots_script} \\
             --csv                  ${cross_summary} \\
             --runs-dir             runs \\
@@ -615,7 +615,7 @@ process NEGSTEER_WITHIN_SEQUENCE_PLOTS {
     singularity exec \\
         --bind \${PWD}:\${PWD} \\
         --env MPLCONFIGDIR=/tmp \\
-        ${params.rfdiff_container} \\
+        ${params.boltz2_container} \\
         python ${plots_script} \\
             --runs-dir          runs \\
             --cross-summary-csv ${cross_summary} \\

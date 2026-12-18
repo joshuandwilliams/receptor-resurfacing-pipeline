@@ -2,7 +2,6 @@
 
 Pins the outputs of ``modules/preprocessing.nf``:
 - ``RESOLVE_CONTIGS`` → ``bin/rfdiffusion_contigs.py`` produces ``processed_contigs.txt``.
-- ``EXTRACT_SEQUENCES`` (inline Python in ``modules/preprocessing.nf``) produces ``sequences.json``.
 
 Preprocessing has no per-module test (its outputs are emitted as part of
 upstream stages' fixtures rather than from a dedicated
@@ -33,8 +32,3 @@ def test_processed_contigs_from_rfdiffusion_contigs_py(reference_root, output_ro
     compare_text_exact(reference_root / rel, output_root / rel).assert_passed()
 
 
-@pytest.mark.check_test_run
-def test_sequences_json_from_extract_sequences(reference_root, output_root):
-    """EXTRACT_SEQUENCES inline Python in modules/preprocessing.nf — JSON-DEEP."""
-    rel = "preprocessing/sequences.json"
-    compare_json_deep(reference_root / rel, output_root / rel).assert_passed()

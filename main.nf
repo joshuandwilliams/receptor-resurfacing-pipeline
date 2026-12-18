@@ -334,7 +334,7 @@ params.pose_solver_contig_design_region = ""
 params.stop_after_pose_solve            = false
 
 // ── Infrastructure ──────────────────────────────────────────────────────
-// All container paths (rfdiff_container, rosetta_container, boltz2_container)
+// All container paths (rosetta_container, boltz2_container)
 // are declared in nextflow.config — single source of truth across the main
 // pipeline and per-module test scripts.
 //
@@ -372,7 +372,6 @@ if (!params.negsteer_rehydrate_from) {
 // Include modules
 // ---------------------------------------------------------------------------
 
-include { EXTRACT_SEQUENCES                    } from './modules/preprocessing'
 include { RESOLVE_CONTIGS                      } from './modules/preprocessing'
 include { WRITE_DUMMY_MAPPING                  } from './modules/preprocessing'
 include { WRITE_DUMMY_MAPPING as WRITE_DUMMY_MAPPING_REC } from './modules/preprocessing'
@@ -556,7 +555,6 @@ workflow MAIN_PIPELINE {
         // Channels for downstream steps
         rfdiff_pdb_ch     = BUILD_CONTIGS.out.rfdiffusion_pdb
         contigs_ch        = BUILD_CONTIGS.out.contigs_txt.map { it.text.trim() }.first()
-        updated_params_ch = BUILD_CONTIGS.out.updated_params
 
     }
     // =====================================================================
@@ -583,36 +581,16 @@ workflow MAIN_PIPELINE {
             .map { it.text.trim() }
             .first()
 
-        // Extract sequences (incl. receptor_start_pdb) from the input PDB.
-        EXTRACT_SEQUENCES(
-            rfdiff_pdb_ch,
-            params.receptor_chain,
-            params.effector_chain
-        )
-        updated_params_ch = EXTRACT_SEQUENCES.out.sequences_json
     }
 
     // =====================================================================
-    // Resolve sequences and receptor_start_pdb from the JSON producer
+    // The receptor and effector sequences were parsed out of that JSON here
+    // and handed to MPNN_FIXED_POSITIONS and SEQUENCE_CORRECTION, which
+    // needed the native sequence to map MPNN's output back onto the whole
+    // receptor.  RFD4-Proteina writes the complete complex sequence into
+    // every generated CIF, so there is nothing to map back and nothing
+    // downstream reads them.
     // =====================================================================
-
-    // Parse receptor_seq, effector_seq, and receptor_start_pdb from the
-    // JSON written by BUILD_CONTIGS (Branch A) or EXTRACT_SEQUENCES
-    // (Branch B).  Both producers write the same key set.
-    //
-    // We need these as VALUE channels because MPNN_FIXED_POSITIONS fans
-    // out across all RFDiffusion designs and must be able to read each
-    // value repeatedly.  .map() on a queue channel produces a queue
-    // channel that is consumed after the first emission, so we wrap the
-    // shared parse in .first() to convert queue → value before splitting.
-    seqs_ch = updated_params_ch.map { json_file ->
-        def slurp = new groovy.json.JsonSlurper()
-        def data  = slurp.parseText(json_file.text)
-        return [data.receptor_seq, data.effector_seq, data.receptor_start_pdb ?: 1]
-    }.first()
-    receptor_seq_ch       = seqs_ch.map { it[0] }
-    effector_seq_ch       = seqs_ch.map { it[1] }
-    receptor_start_pdb_ch = seqs_ch.map { it[2] }
 
     // =====================================================================
     // Step 1: RFD4-Proteina design

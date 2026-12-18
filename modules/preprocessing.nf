@@ -1,111 +1,17 @@
 /*
  * Preprocessing module
  *
- * Sequence extraction from input PDBs, plus a dummy-mapping helper for
- * the BUILD_CONTIGS step.  Used in the PDB-only input flow (single
+ * Contig resolution against the input PDB, plus a dummy-mapping helper
+ * for the BUILD_CONTIGS step.  Used in the PDB-only input flow (single
  * complex via --pdb_file, or two separate PDBs via --receptor_input +
  * --effector_input).
+ *
+ * EXTRACT_SEQUENCES lived here until the RFD4-Proteina swap. It gave the
+ * native receptor and effector sequences to the MPNN stages, which needed
+ * them to map MPNN output back onto the whole receptor. RFD4 writes the
+ * complete complex sequence into every generated CIF, so nothing reads
+ * them any more.
  */
-
-
-/*
- * EXTRACT_SEQUENCES
- * -----------------
- * Given a PDB file and chain IDs, extract the amino-acid sequences for
- * the receptor and effector chains.  Outputs a JSON with keys:
- *   receptor_seq, effector_seq, receptor_len, effector_len
- */
-process EXTRACT_SEQUENCES {
-    tag "extract_seqs"
-    label 'cpu'
-
-    publishDir "${params.outdir}/preprocessing", mode: 'copy'
-
-    input:
-    path pdb_file
-    val  receptor_chain
-    val  effector_chain
-
-    output:
-    path "sequences.json", emit: sequences_json
-
-    script:
-    """
-    cat << 'PYEOF' > extract_seqs.py
-import json, sys
-
-THREE_TO_ONE = {
-    'ALA':'A','ARG':'R','ASN':'N','ASP':'D','CYS':'C','GLN':'Q','GLU':'E',
-    'GLY':'G','HIS':'H','ILE':'I','LEU':'L','LYS':'K','MET':'M','PHE':'F',
-    'PRO':'P','SER':'S','THR':'T','TRP':'W','TYR':'Y','VAL':'V',
-    'MSE':'M','SEC':'U','PYL':'O',
-}
-
-def extract_chain_seq(pdb_path, chain_id):
-    residues = {}
-    with open(pdb_path) as f:
-        for line in f:
-            if line.startswith('ATOM'):
-                ch = line[21]
-                if ch != chain_id:
-                    continue
-                resnum = int(line[22:26].strip())
-                resname = line[17:20].strip()
-                if resnum not in residues:
-                    residues[resnum] = resname
-    seq = ''
-    for rn in sorted(residues.keys()):
-        aa = THREE_TO_ONE.get(residues[rn], 'X')
-        seq += aa
-    return seq, sorted(residues.keys())
-
-rec_chain = "${receptor_chain}"
-eff_chain = "${effector_chain}"
-
-rec_seq, rec_resnums = extract_chain_seq("${pdb_file}", rec_chain)
-eff_seq, eff_resnums = extract_chain_seq("${pdb_file}", eff_chain)
-
-if not rec_seq:
-    print(f"ERROR: No residues found for receptor chain {rec_chain}", file=sys.stderr)
-    sys.exit(1)
-if not eff_seq:
-    print(f"ERROR: No residues found for effector chain {eff_chain}", file=sys.stderr)
-    sys.exit(1)
-
-result = {
-    "receptor_seq": rec_seq,
-    "effector_seq": eff_seq,
-    "receptor_len": len(rec_seq),
-    "effector_len": len(eff_seq),
-    "receptor_resnums": rec_resnums,
-    "effector_resnums": eff_resnums,
-    "receptor_start_pdb": rec_resnums[0] if rec_resnums else 1,
-}
-
-with open("sequences.json", "w") as f:
-    json.dump(result, f, indent=2)
-
-print(f"Receptor chain {rec_chain}: {len(rec_seq)} residues ({rec_resnums[0]}-{rec_resnums[-1]})")
-print(f"Effector chain {eff_chain}: {len(eff_seq)} residues ({eff_resnums[0]}-{eff_resnums[-1]})")
-PYEOF
-
-    singularity exec --bind \${PWD}:\${PWD} ${params.rfdiff_container} \
-        python extract_seqs.py
-    """
-
-    // main.nf and resample_mpnn.nf parse this JSON in Groovy and split
-    // receptor_seq, effector_seq and receptor_start_pdb into three value
-    // channels, so the stub has to emit all three keys with usable types.
-    // The rest of the key set is written for shape fidelity.
-    stub:
-    """
-    echo '{"receptor_seq": "GLKQKIVIKVAMEGNNC", "effector_seq": "MRFSTLLAIFAALS",' \\
-         '"receptor_len": 17, "effector_len": 14,' \\
-         '"receptor_resnums": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17],' \\
-         '"effector_resnums": [1,2,3,4,5,6,7,8,9,10,11,12,13,14],' \\
-         '"receptor_start_pdb": 1}' > sequences.json
-    """
-}
 
 
 /*
@@ -142,7 +48,7 @@ process RESOLVE_CONTIGS {
 
     script:
     """
-    singularity exec --bind \${PWD}:\${PWD} ${params.rfdiff_container} \\
+    singularity exec --bind \${PWD}:\${PWD} ${params.boltz2_container} \\
         python ${contigs_script} \\
             --contigs "${raw_contigs}" \\
             --pdb ${pdb_file} \\

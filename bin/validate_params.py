@@ -386,10 +386,6 @@ PARAM_SPECS: List[ParamSpec] = [
     # Container / model-store paths are non_empty_str — existence is
     # checked by the workflow when the container is invoked, not here.
     ParamSpec("max_boltz2_parallel","int_range", {"min": 1, "max": 100}),
-    ParamSpec("rfdiff_container",  "non_empty_str", {},
-              "Singularity image path for RFDiffusion + MPNN + scipy "
-              "(used by RFDIFFUSION, POSE_SOLVE, POSE_SOLVER_PREPARE, "
-              "POSE_SOLVER_PLOTS, BUILD_CONTIGS)"),
     ParamSpec("rfd4_container",    "non_empty_str", {},
               "Singularity image path for RFD4-Proteina "
               "(used by the RFD4_* design stages)"),

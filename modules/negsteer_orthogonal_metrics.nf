@@ -138,7 +138,7 @@ process NEGSTEER_ORTHOGONAL_METRICS {
  * Inputs are both CSVs (no per-sequence workdirs needed — orthogonal
  * plot inputs are aggregated tables, no glob discovery required).
  *
- * Container: rfdiff_container — same as NEGSTEER_PLOTS; only depends
+ * Container: boltz2_container — same as NEGSTEER_PLOTS; only depends
  * on stdlib csv + numpy + matplotlib, no GPU.
  */
 process ORTHOG_PLOTS {
@@ -170,7 +170,7 @@ process ORTHOG_PLOTS {
     singularity exec \\
         --bind \${PWD}:\${PWD} \\
         --env MPLCONFIGDIR=/tmp \\
-        ${params.rfdiff_container} \\
+        ${params.boltz2_container} \\
         python ${plot_script} \\
             --survivors-csv     ${survivors_csv} \\
             --cross-summary-csv ${cross_summary_csv} \\
