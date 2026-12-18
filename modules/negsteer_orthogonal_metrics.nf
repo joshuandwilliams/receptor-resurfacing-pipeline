@@ -19,7 +19,8 @@
  *   orthogonal_flags, passes_orthogonal_filters
  *
  * Filter cascade:
- *   - af3_nomsa_best_ra_eff < orthogonal_filter_af3_ra_max → INFORMATIONAL
+ *   - af3_nomsa_best_ra_eff: no AlphaFold3 stage on this branch, so every
+ *     row is flagged af3_nomsa_missing and nothing is compared
  *     flag only (af3_nomsa_ra_eff_too_high); never gates passes.  An absent
  *     AF3 prediction (AF3 is skip-on-error, see negsteer_af3_nomsa.nf) emits
  *     the equally non-gating af3_nomsa_missing flag.
@@ -70,7 +71,6 @@ process NEGSTEER_ORTHOGONAL_METRICS {
             --af3-summaries-glob 'af3_inputs/*/*.csv' \\
             --biophysical-summaries-glob 'biophysical_inputs/*/*.csv' \\
             --rosetta-summaries-glob 'rosetta_inputs/*/*.csv' \\
-            --filter-af3-ra-max ${params.orthogonal_filter_af3_ra_max} \\
             --filter-sc-min ${params.orthogonal_filter_sc_min} \\
             --filter-bsa-min ${params.orthogonal_filter_bsa_min} \\
             --filter-plddt-min ${params.orthogonal_filter_plddt_min} \\

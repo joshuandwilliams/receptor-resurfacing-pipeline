@@ -16,6 +16,9 @@ Filter thresholds:
   --filter-af3-ra-max     AF3-no-MSA best ra_eff (< threshold passes).
                           INFORMATIONAL — flag emitted but does NOT gate
                           passes_orthogonal_filters (demoted 2026-04-28).
+                          Optional: with no AF3 stage there is no value to
+                          compare, and every row is flagged
+                          af3_nomsa_missing instead.
   --filter-sc-min         Rosetta Sc (>= passes).  Gating.
   --filter-bsa-min        FreeSASA BSA (Å², >= passes).  Gating.
   --filter-plddt-min      Emits interface_plddt_below_min as a warning.
@@ -87,7 +90,7 @@ def _as_float(value: str) -> Optional[float]:
 
 def _apply_filters(
     row: Dict[str, str],
-    af3_ra_max: float,
+    af3_ra_max: Optional[float],
     sc_min: float,
     bsa_min: float,
     plddt_min: float,
@@ -120,7 +123,7 @@ def _apply_filters(
     af3_ra = _as_float(row.get("af3_nomsa_best_ra_eff", ""))
     if af3_ra is None:
         flags.append("af3_nomsa_missing")
-    elif af3_ra >= af3_ra_max:
+    elif af3_ra_max is not None and af3_ra >= af3_ra_max:
         flags.append(f"af3_nomsa_ra_eff_too_high:{af3_ra:.2f}")
 
     # Sc — gating.
@@ -176,7 +179,12 @@ def main() -> int:
     ap.add_argument("--af3-summaries-glob", required=True, type=str)
     ap.add_argument("--biophysical-summaries-glob", required=True, type=str)
     ap.add_argument("--rosetta-summaries-glob", required=True, type=str)
-    ap.add_argument("--filter-af3-ra-max", type=float, required=True)
+    # Optional, where the three gating thresholds are required.  The
+    # RFD4-Proteina branch deletes the AlphaFold3 stage, so no row carries
+    # an af3_nomsa_best_ra_eff and there is no threshold to apply; omitting
+    # the flag leaves every row flagged af3_nomsa_missing, which is what the
+    # merge already did whenever the AF3 stream was skipped.
+    ap.add_argument("--filter-af3-ra-max", type=float, default=None)
     ap.add_argument("--filter-sc-min", type=float, required=True)
     ap.add_argument("--filter-bsa-min", type=float, required=True)
     ap.add_argument("--filter-plddt-min", type=float, required=True)

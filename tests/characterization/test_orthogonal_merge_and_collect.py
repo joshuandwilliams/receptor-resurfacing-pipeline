@@ -214,3 +214,44 @@ def test_no_matching_files_gives_an_empty_mapping(tmp_path):
 # ── The Rosetta score file ───────────────────────────────────────────
 
 
+
+
+# ── The AF3 threshold is optional ────────────────────────────────────
+
+
+@pytest.mark.logic
+def test_no_af3_threshold_still_flags_every_row_as_missing():
+    """This branch deletes the AlphaFold3 stage, so no row carries an
+    af3_nomsa_best_ra_eff and there is no threshold to apply. The merge has
+    always treated an absent AF3 value as the non-gating af3_nomsa_missing
+    flag, so omitting the threshold must not change that and must not
+    raise."""
+    row = {"sc": "0.70", "bsa": "900", "interface_plddt": "0.90"}
+    mom._apply_filters(row, af3_ra_max=None, sc_min=0.55, bsa_min=600.0,
+                       plddt_min=0.75)
+    assert "af3_nomsa_missing" in row["orthogonal_flags"]
+    assert row["passes_orthogonal_filters"] == "1"
+
+
+@pytest.mark.logic
+def test_an_af3_value_with_no_threshold_is_not_compared():
+    """`af3_ra >= None` raises, so the guard is what stops a stale AF3
+    column crashing a run that carries no threshold."""
+    row = {"af3_nomsa_best_ra_eff": "9.9", "sc": "0.70", "bsa": "900",
+           "interface_plddt": "0.90"}
+    mom._apply_filters(row, af3_ra_max=None, sc_min=0.55, bsa_min=600.0,
+                       plddt_min=0.75)
+    assert "af3_nomsa_ra_eff_too_high" not in row["orthogonal_flags"]
+    assert "af3_nomsa_missing" not in row["orthogonal_flags"]
+    assert row["passes_orthogonal_filters"] == "1"
+
+
+@pytest.mark.logic
+def test_a_threshold_still_flags_a_high_value_when_one_is_given():
+    row = {"af3_nomsa_best_ra_eff": "9.9", "sc": "0.70", "bsa": "900",
+           "interface_plddt": "0.90"}
+    mom._apply_filters(row, af3_ra_max=5.0, sc_min=0.55, bsa_min=600.0,
+                       plddt_min=0.75)
+    assert "af3_nomsa_ra_eff_too_high" in row["orthogonal_flags"]
+    # Informational, demoted 2026-04-28: it flags but never gates.
+    assert row["passes_orthogonal_filters"] == "1"
