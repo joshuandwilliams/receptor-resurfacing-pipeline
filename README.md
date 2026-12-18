@@ -30,8 +30,8 @@ resolve them through `$RECEPTOR_RUN_ROOT`.
 
 ## Status
 
-Test coverage over `bin/` is **100%**, 0 statements uncovered of 9693, from
-2139 tests in the `logic` tier. `pyproject.toml` gates on it, so a statement
+Test coverage over `bin/` is **100%**, 0 statements uncovered of 7799, from
+1954 tests in the `logic` tier. `pyproject.toml` gates on it, so a statement
 added without a test fails CI.
 
 It got there by building fixture run trees rather than by testing against a
@@ -43,13 +43,13 @@ a failure rather than a new blessed reference.
 
 Forty-nine statements are excluded by `# pragma: no cover`, each with its
 reason on the line. They are the `gemmi` and `matplotlib` import fallbacks for
-packages the `test` extra installs, the `/opt/ProteinMPNN` container guard, and
+packages the `test` extra installs, the container guards, and
 a dozen defensive guards whose condition an earlier filter in the same function
 has already excluded. None of them is reachable by any input.
 
 The `check_test_run` tier is separate and is not in that figure. It asserts
 against a finished pipeline run and needs `RECEPTOR_OUTPUT_ROOT`, a GPU and the
-Singularity images, so CI deselects its 298 tests.
+Singularity images, so CI deselects its 273 tests.
 
 All work is on `main`. It is the only branch. The `phase4-impl` and
 `remediation` branches were deleted once every one of their commits was on
@@ -86,8 +86,8 @@ each must be a **monomer PDB** (not a pre-aligned complex split into
 chains). The constraint-driven pose solver
 ([`modules/pose_solver.nf`](modules/pose_solver.nf)) places the two
 monomers into a compact, clash-free arrangement satisfying
-user-supplied CA–CA pair restraints. That arrangement gives
-RFDiffusion a good starting point. Its job is **geometric placement**
+user-supplied CA–CA pair restraints. That arrangement gives the design
+stage a good starting point. Its job is **geometric placement**
 only. Energetics are redesigned downstream, so the pose needs to be
 geometrically sensible, not energetically optimal.
 
@@ -107,10 +107,13 @@ before the expensive design stages. Run with
 `${outdir}/pose_solver/solved_pose_posed.pdb` in ChimeraX, then resume
 with `stop_after_pose_solve: false` (`-resume` reuses the solved pose).
 
-From this complex, RFDiffusion generates candidate receptor backbones
-around the fixed effector pose, Rosetta filters them by interface
-shape complementarity, and ProteinMPNN designs amino-acid sequences for
-the survivors. Each designed sequence is then validated through a
+From this complex, RFD4-Proteina co-designs candidate receptor backbones
+and their sequences around the fixed effector pose: one attempt yields one
+backbone and one sequence together, so the co-designed sequence is each
+design's `seq_0` and `generation=inverse_folding` adds any further
+sequences on the same backbone. Sequences are QC'd and ranked on
+`contact_molecular_surface.contact_ms`, the interface packing area, where
+higher is better. Each surviving sequence is then validated through a
 negative-steering Boltz2 stage (cold-start prediction → identify
 wrong-interface contacts → mutate → re-predict → revert
 contamination → re-predict). That stage grades it into tiers
@@ -182,7 +185,7 @@ Three layers, each with a different cost and a different question it answers:
 
 - **`pytest -m logic`** (Mac, fast). Tests the comparator framework itself, the helpers in `tests/characterization/helpers/` that pin reference outputs against fresh runs. Run on every commit during development.
 - **Per-module Nextflow tests** (HPC, minutes per stage). Each `tests/<module>/test_<module>.nf` runs one pipeline stage end-to-end against a curated fixture in `tests/<module>/data/`. The fixtures are hand-picked from a discovery pipeline run to exercise every distinct path through that stage. Run them with the per-module wrappers, e.g. `sbatch tests/negative_steering/run_test_negative_steering.slurm.sh`. This is the primary characterization safety net during refactoring.
-- **`pytest -m check_test_run`** (HPC, slow). Cohort-level characterization tests that pin output files from a fresh pipeline run against committed reference outputs. They are currently parametrized over a legacy sequence trio. Restructuring them against the per-module reference sets is in progress.
+- **`pytest -m check_test_run`** (HPC, slow, 273 tests). Cohort-level characterization tests that pin output files from a fresh pipeline run against committed reference outputs. They are parametrized over each module's own curated fixture cohort (e.g. negative steering's spans the 8 distinct per-sequence outcome classes plus 2 controls), not a legacy sequence trio. Because RFD4-Proteina and Boltz-2 are unseeded, the comparisons check shape, invariants and recomputed arithmetic rather than exact values for anything downstream of a sampler.
 
 ```bash
 # Local

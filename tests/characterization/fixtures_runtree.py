@@ -11,7 +11,6 @@ Three kinds of builder:
 a contact count, a chain split and a centre-of-mass displacement are all known
 in advance.
 
-`rfdiffusion_tree` writes the directory layout an RFDiffusion stage produces,
 with the metrics JSON and the design PDBs agreeing with each other, so the
 readers and the filters can be driven end to end without a cluster.
 
@@ -296,60 +295,6 @@ def lattice_resnum(i: int, j: int, k: int, *,
     """The residue number `lattice_pdb` gives to lattice point (i, j, k)."""
     _, ny, nz = shape
     return start + i * ny * nz + j * nz + k
-
-
-def rfdiffusion_tree(
-    root: Path,
-    *,
-    designs: dict[int, dict] | None = None,
-    n_receptor: int = 20,
-    n_effector: int = 10,
-    contigs: str = "A1-5/10-10/A16-20 B",
-) -> Path:
-    """An RFDiffusion stage output directory.
-
-    Layout copied from tests/rfdiffusion/example_output_files/:
-
-        <root>/rfdiffusion/design_<i>.pdb
-        <root>/rfdiffusion/rfdiffusion_metrics.json
-        <root>/rfdiffusion/filter_summary.json
-        <root>/rfdiffusion/passing_designs.txt
-
-    `designs` maps a design index to the keyword arguments for `complex_pdb`,
-    so each design's geometry, and therefore each design's expected metrics,
-    is stated at the call site.
-    """
-    designs = designs or {0: {}, 1: {"separation": 20.0}}
-    d = root / "rfdiffusion"
-    d.mkdir(parents=True, exist_ok=True)
-
-    entries, passing = [], []
-    for idx, kwargs in sorted(designs.items()):
-        kw = {"n_receptor": n_receptor, "n_effector": n_effector, **kwargs}
-        complex_pdb(d / f"design_{idx}.pdb", **kw)
-        # The position order is the receptor's residue numbers in file order,
-        # which is what every positional index downstream is counted against.
-        start = kw.get("receptor_start", 1)
-        order = list(range(start, start + kw["n_receptor"]))
-        entries.append({
-            "design": f"design_{idx}.pdb",
-            "receptor_position_order": order,
-            "per_design_design_residues": order[5:15],
-            "receptor_contact_residues": order[5:10],
-            "n_contact_pairs": kwargs.get("n_contact_pairs", 10),
-        })
-        if kwargs.get("passes", True):
-            passing.append(f"design_{idx}")
-
-    (d / "rfdiffusion_metrics.json").write_text(
-        json.dumps({"contigs": contigs, "designs": entries}, indent=2))
-    (d / "filter_summary.json").write_text(json.dumps({
-        "n_designs": len(entries),
-        "n_passing": len(passing),
-        "contigs": contigs,
-    }, indent=2))
-    (d / "passing_designs.txt").write_text("\n".join(passing) + "\n")
-    return root
 
 
 # ══════════════════════════════════════════════════════════════════════

@@ -31,9 +31,6 @@ reference and output paths resolve under the per-module roots:
     orthogonal_metrics → tests/orthogonal_metrics/example_output_files/plots/
 
 Producers (by filename prefix; full mapping in plan §2.7):
-- ``rfdiff_*.png``     → ``RFDIFFUSION_PLOTS`` / ``bin/rfdiffusion_plots.py``
-- ``rosetta_*.png``    → ``ROSETTA_FILTER_PLOTS`` / ``bin/rosetta_filter_plots.py``
-- ``mpnn_*.png``       → ``MPNN_PLOTS`` / ``bin/mpnn_plots.py``
 - ``negsteer_*.png``   → ``NEGSTEER_PLOTS`` / ``NEGSTEER_WITHIN_SEQUENCE_PLOTS``
                          (``bin/negsteer_plots.py`` / within-sequence variants)
 - ``orthogonal_*.png`` → ``ORTHOG_PLOTS`` / ``bin/orthogonal_plots.py``

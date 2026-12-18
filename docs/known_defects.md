@@ -215,7 +215,7 @@ Pinned by `test_pipeline_correct_sequences.py::test_an_empty_segment_list_should
 which no longer carries an `xfail`, plus tests driving the abort through
 `main()` at both call sites.
 
-## 7. The de novo length split was a guess when more than one segment varied — FIXED 2026-11-28
+## 7. The de novo length split was a guess when more than one segment varied — CANNOT RECUR 2026-12-18
 
 `bin/rfdiffusion_filter.py`, `build_receptor_resnum_map`
 Also `bin/pipeline_correct_sequences.py:455-467`, same arithmetic
@@ -334,6 +334,37 @@ The committed campaign outputs. `crystal_auto3A_contig` and
 `rfdiffusion_metrics.json`, their design-region files and every figure drawn
 from them keep the numbers above until those runs are repeated.
 `crystal_full_test_contig` was always exact and needs nothing.
+
+### 2026-12-18: the arithmetic no longer exists to be wrong
+
+The `.trb` fix above made the mapping exact where RFdiffusion published its
+answer, and left the guess as a fallback. Replacing RFdiffusion and
+ProteinMPNN with RFD4-Proteina removed the question instead.
+
+RFD4 writes per-atom provenance into every generated CIF, in the
+`_atom_site` column `annotation_src-component_1_atom`, its `SA_SRC`
+standard annotation. Each atom carries the source contig label it came
+from, such as `A17`, or `.` where the atom was generated. So which residues
+are de novo is read off rather than derived: there is no total length to
+divide across the gaps, and no segment whose share has to be inferred from
+the others.
+
+`bin/rfd4_filter.py` reads that column and writes `mapping_source`
+`"sa_src"` into every entry, where the old file wrote `"trb"` or
+`"contig_guess"`. It refuses a residue whose atoms disagree, because a
+residue is kept or built and a mix is a malformed file rather than a case
+to interpret.
+
+This is structural rather than incidental. The model predicts the
+correspondence itself through two auxiliary heads — Supplementary S3.1.5 of
+the RFD4-Proteina preprint, "Sequence and motif-mapping prediction heads" —
+which is why its own AME benchmark places it in the class of models that
+need no greedy matching to score motif RMSD.
+
+`bin/rfdiffusion_filter.py`, `bin/trb_mapping.py`,
+`bin/pipeline_correct_sequences.py` and `bin/contig_utils.py`'s
+`_resolve_denovo_lengths` are all deleted, so the three resolvers that
+disagreed on how to split a budget are gone with them.
 
 ## 8. Only one of the two contig parsers validated the grammar — FIXED 2026-11-28
 
@@ -590,7 +621,7 @@ stays `1`.
 A wildly favourable and a wildly unfavourable ddG both pass. The column is
 reported for inspection, not used as a filter.
 
-## `mpnn_sequence_qc` requires `--receptor-seq` and never reads it
+## `mpnn_sequence_qc` requires `--receptor-seq` and never reads it — GONE 2026-12-18
 
 `bin/mpnn_sequence_qc.py:29`
 
@@ -598,6 +629,10 @@ reported for inspection, not used as a filter.
 the entire native receptor sequence onto the command line to satisfy it. Not a
 correctness problem, but it is a long argument on every invocation for
 nothing.
+
+**2026-12-18: deleted.** `bin/mpnn_sequence_qc.py` went with the
+ProteinMPNN stages. `bin/rfd4_select.py` replaces it and takes no native
+sequence at all, so the unused argument could not be carried forward.
 
 ## An empty result writes a short, fixed header
 
@@ -611,7 +646,7 @@ populated one.
 Nothing downstream reads columns from an empty file today, which is why it has
 not bitten.
 
-## The shape-complementarity gate exists twice, and the backbone one is inert
+## The shape-complementarity gate exists twice, and the backbone one is inert — RESOLVED 2026-12-18
 
 `modules/rosetta_filtering.nf` and `modules/negsteer_rosetta_metrics.nf`
 
@@ -654,6 +689,15 @@ four `bsa_too_low` rows, with one row in both.
 The two distributions are different populations, which is the point. 0.444 to
 0.611 on 64 backbones, 0.454 to 0.774 on 130 all-atom poses. A threshold
 argued from one does not transfer to the other.
+
+**2026-12-18: there is only one gate now.** The RFD4-Proteina swap deleted
+`modules/rosetta_filtering.nf`, so the backbone gate is gone along with
+`sc_threshold`. It scored a polyvaline RFdiffusion backbone with de novo
+positions labelled glycine, and RFD4 emits all-atom structures with real
+sequences, so the thing it was measuring no longer arrives. The all-atom
+gate at `orthogonal_filter_sc_min` 0.55 is unchanged and still fires. The
+first RFD4 run measured 0.627 and 0.643 on its two designs, inside the
+0.454 to 0.774 range recorded above.
 
 ## MDAnalysis is installed and never imported
 

@@ -413,13 +413,20 @@ process RFD4_SELECT {
             --top-n ${top_n}
     """
 
-    // Every staged FASTA survives, so the fan-out downstream is the same
-    // width the stub upstream produced. A stub that selected a subset
-    // would make the per-sequence count depend on which stub ran.
+    // Honours top_n, so the per-sequence fan-out downstream is the width a
+    // real run would produce. Passing everything through would make the
+    // stub disagree with the run it stands in for, which is the one thing
+    // the stub assertions exist to check. Selection is by name, since no
+    // metrics CSV exists under -stub-run to rank on.
     stub:
     """
     mkdir -p selected
-    for f in ${fastas}; do cp "\$f" selected/; done
+    n=0
+    for f in \$(ls ${fastas} | sort); do
+        if [ "${top_n}" -gt 0 ] && [ "\$n" -ge "${top_n}" ]; then break; fi
+        cp "\$f" selected/
+        n=\$(( n + 1 ))
+    done
     printf 'sequence,design,seq,receptor_length,contact_ms,qc_passed,qc_failures,selected\\n' \\
         > sequence_metadata.csv
     for f in selected/*.fasta; do
