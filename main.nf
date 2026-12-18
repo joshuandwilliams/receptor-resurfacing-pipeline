@@ -111,12 +111,15 @@ params.rfd4_hf_revision      = "a06e2509c7033b010fc43614e9fd840303588502"
 // conditioned ground truth with no refolding oracle.  `design` gates the
 // validity and composition metrics.
 params.rfd4_metrics_tags     = "[design,cms,3d_coordinate_conditioning]"
-params.rfd4_recycle_strategy = "medium/front_loaded"  // RFD4's documented
+params.rfd4_recycle_strategy = "medium/front_loaded"   // RFD4's documented
                                       // preset for protein-protein interfaces
 
-// ── Rosetta pre-validation ──────────────────────────────────────────────
-
-// ── ProteinMPNN ─────────────────────────────────────────────────────────
+// ── Sequence QC and selection ───────────────────────────────────────────
+// Gates the GPU half.  select_top_n of 0 keeps every sequence that passes
+// QC, which is what a short run wants; set it below the cohort size to cut
+// designs before negative steering.  Ranked on contact_ms, higher first.
+params.select_top_n          = 0
+params.max_poly_x            = 5
 params.num_seqs           = 8
 
 // ── Boltz2 Negative Steering ────────────────────────────────────────────
@@ -397,6 +400,7 @@ include { RFD4_PREP                            } from './modules/rfd4'
 include { RFD4_GENERATE                        } from './modules/rfd4'
 include { RFD4_FILTER                          } from './modules/rfd4'
 include { RFD4_INVERSE_FOLD                    } from './modules/rfd4'
+include { RFD4_SELECT                          } from './modules/rfd4'
 include { NEGSTEER_ROSETTA_METRICS              } from './modules/negsteer_rosetta_metrics'
 include { NEGSTEER_ORTHOGONAL_METRICS           } from './modules/negsteer_orthogonal_metrics'
 include { ORTHOG_PLOTS                          } from './modules/negsteer_orthogonal_metrics'
@@ -652,12 +656,28 @@ workflow MAIN_PIPELINE {
             Channel.value(file("${projectDir}/bin/rfd4_filter.py", checkIfExists: true))
         )
 
-        design_fastas_ch = RFD4_FILTER.out.fastas
+        all_fastas_ch = RFD4_FILTER.out.fastas
             .flatten()
             .mix(RFD4_INVERSE_FOLD.out.fastas.flatten())
     } else {
-        design_fastas_ch = RFD4_FILTER.out.fastas.flatten()
+        all_fastas_ch = RFD4_FILTER.out.fastas.flatten()
     }
+
+    // =====================================================================
+    // Step 3: sequence QC and top-N selection
+    // =====================================================================
+    // Gates the expensive half.  Ranks on contact_ms, where higher is
+    // better: the ProteinMPNN selection this replaces sorted ascending
+    // because an MPNN score is a negative log-likelihood.
+    RFD4_SELECT(
+        all_fastas_ch.collect(),
+        RFD4_GENERATE.out.metrics.ifEmpty { file("${projectDir}/bin/NO_FILE") },
+        params.select_top_n,
+        params.max_poly_x,
+        Channel.value(file("${projectDir}/bin/rfd4_select.py", checkIfExists: true))
+    )
+
+    design_fastas_ch = RFD4_SELECT.out.selected.flatten()
 
 
     // =====================================================================

@@ -255,6 +255,10 @@ PARAM_SPECS: List[ParamSpec] = [
     # ── Rosetta pre-MPNN filter ─────────────────────────────────────
 
     # ── ProteinMPNN ─────────────────────────────────────────────────
+    ParamSpec("select_top_n",  "int_range", {"min": 0, "max": 100000},
+              "sequences kept after QC; 0 keeps all"),
+    ParamSpec("max_poly_x",    "int_range", {"min": 1, "max": 100},
+              "longest homopolymer run a sequence may carry"),
     ParamSpec("num_seqs",      "int_range", {"min": 1, "max": 1000},
               "MPNN sequences per RFDiffusion design"),
 

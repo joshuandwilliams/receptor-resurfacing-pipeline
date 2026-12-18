@@ -356,3 +356,77 @@ process RFD4_INVERSE_FOLD {
     done
     """
 }
+
+
+/*
+ * RFD4_SELECT
+ * -----------
+ * Quality-check the designed sequences and keep the best N, before the
+ * GPU half of the pipeline runs on them.
+ *
+ * Ranks on contact_molecular_surface.contact_ms, the interface packing
+ * area RFD4's own inline metrics compute, where HIGHER IS BETTER.  The
+ * ProteinMPNN selection this replaces sorted ascending, because an MPNN
+ * score is a negative log-likelihood; sorting this the same way would pick
+ * the worst designs while producing an output of exactly the right shape.
+ *
+ * Runs in the Boltz2 image, like RFD4_FILTER, because it reads the FASTAs
+ * and a CSV and needs nothing else.
+ */
+process RFD4_SELECT {
+    tag "${params.project_name}"
+    label 'cpu'
+
+    publishDir "${params.outdir}/sequences", mode: 'copy',
+        pattern: '{selection_report.txt,sequence_metadata.csv}'
+    publishDir "${params.outdir}/sequences", mode: 'copy',
+        pattern: 'selected/*.fasta'
+
+    input:
+    path fastas
+    path metrics_csv
+    val  top_n
+    val  max_poly_x
+    path select_script
+
+    output:
+    path "selected/*.fasta",        emit: selected, optional: true
+    path "selection_report.txt",    emit: report
+    path "sequence_metadata.csv",   emit: metadata
+
+    script:
+    def metrics_arg = metrics_csv.name == 'NO_FILE'
+        ? ''
+        : "--metrics-csv ${metrics_csv}"
+    """
+    mkdir -p fasta_in
+    for f in ${fastas}; do cp "\$f" fasta_in/; done
+
+    singularity exec --bind \${PWD}:\${PWD} ${params.boltz2_container} \\
+        python ${select_script} \\
+            --fasta-dir fasta_in \\
+            ${metrics_arg} \\
+            --out-dir selected \\
+            --out-report selection_report.txt \\
+            --out-metadata sequence_metadata.csv \\
+            --max-poly-x ${max_poly_x} \\
+            --top-n ${top_n}
+    """
+
+    // Every staged FASTA survives, so the fan-out downstream is the same
+    // width the stub upstream produced. A stub that selected a subset
+    // would make the per-sequence count depend on which stub ran.
+    stub:
+    """
+    mkdir -p selected
+    for f in ${fastas}; do cp "\$f" selected/; done
+    printf 'sequence,design,seq,receptor_length,contact_ms,qc_passed,qc_failures,selected\\n' \\
+        > sequence_metadata.csv
+    for f in selected/*.fasta; do
+        n=\$(basename "\$f" .fasta)
+        printf '%s,%s,0,10,500.0,1,,1\\n' "\$n" "\${n%_seq_*}" \\
+            >> sequence_metadata.csv
+    done
+    printf 'stub selection\\n' > selection_report.txt
+    """
+}
