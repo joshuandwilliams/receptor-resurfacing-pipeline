@@ -1,0 +1,104 @@
+# ===========================================================================
+# Shortest end-to-end run of the RFD4-Proteina pipeline
+# ===========================================================================
+# Everything that is not about the engine swap is copied from
+# params_full_test.yml unchanged, so a difference in the result is a
+# difference in the engine rather than in the settings.
+#
+# A cohort large enough to REGENERATE THE check_test_run REFERENCE SETS.
+#
+# The existing references were curated from a 64-design RFdiffusion campaign
+# to span seven named per-sequence outcome classes across tiers A, B, C and
+# none -- see tests/negative_steering/data/README.md. Three of those classes
+# are pose_holds ratios over seeds (3/3, 2/3, 1/3), so they are unreachable
+# at negsteer_num_seeds 1, where n_pass can only be 0 or 1. The 4-design
+# cover run produced tier=none on all 8 rows for exactly that reason.
+#
+# So this matches params_full_test.yml's steering settings rather than the
+# cover run's, and draws from the same cohort size the original references
+# were curated from:
+#   num_designs 64       as the RFdiffusion campaign
+#   num_seqs 2           co-designed seq_0 plus one inverse-folding
+#                        replicate; 128 sequences
+#   select_top_n 0       no cut, so the cohort to curate from is the whole
+#                        set, as it was originally
+#   negsteer_num_seeds 3 makes 3/3, 2/3 and 1/3 expressible at all
+#   diffusion_samples 5  as params_full_test.yml
+#
+# RUNTIME, extrapolated from the cover run measured on 2026-12-18:
+# NEGSTEER_RUN_ONE took 3m14s to 5m07s per sequence at 1 seed. At 3 seeds
+# and 5 diffusion samples that grows; at max_boltz2_parallel 8 over 128
+# sequences the steering stage alone is several hours. Overnight.
+#
+# Paths assume the checkout beside the production one on group scratch, as
+# -rfd4, so the existing receptor-resurfacing-pipeline stays untouched. That
+# is where runs are actually launched from: the job log beside it records
+# NXF_WORK and the pipeline dir under the same scratch path. Edit both if
+# yours differs.
+# ===========================================================================
+
+project_name: "rfd4_reference"
+outdir: "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/results_rfd4_reference"
+pdb_file: "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/af3_pikp1_native_avrpikf_complex.pdb"
+
+# ── Input geometry ───────────────────────────────────────────────────────
+# Unchanged from params_full_test.yml.  Written in this repository's
+# RFdiffusion form and translated by bin/rfd4_spec.py into
+# "A1-32, 10-20, A46-72, 6, /0, C<lo>-<hi>", with the carried chain's extent
+# read off the prepared CIF.
+receptor_chain: "A"
+effector_chain: "C"
+contigs: "A1-32/10-20/A46-72/6-6 C"
+hotspot: ""
+design_chain: ""        # empty picks the chain carrying de novo segments
+
+# ── RFD4-Proteina ────────────────────────────────────────────────────────
+num_designs: 64         # rfd4-generate's num_replicates
+num_seqs: 2             # counts the co-designed sequence, so 2 means one
+                        # inverse-folding replicate per backbone
+select_top_n: 0         # no cut: curate the reference from the whole cohort
+max_poly_x: 5
+rfd4_batch_size: 8
+rfd4_metrics_tags: "[design,cms,3d_coordinate_conditioning]"
+rfd4_recycle_strategy: "medium/front_loaded"
+
+# ── Design filter ────────────────────────────────────────────────────────
+min_design_region_contact_frac: 0.0   # 0.0 = keep every design
+rfdiff_contact_cutoff: 8.0
+
+# ── Negative steering ────────────────────────────────────────────────────
+# Same engine and same mode as the full test, turned down to the smallest
+# setting that still produces a steering outcome per sequence.
+negsteer_mode: "mild"
+negsteer_max_mutations: 6
+negsteer_candidate_pool_size: 10
+negsteer_protected_set_source: "design_region_union"
+negsteer_n_designs: 4
+negsteer_num_seeds: 3
+negsteer_n_cycles: 1
+negsteer_diffusion_samples: 5
+negsteer_recycling_steps: 3
+negsteer_rmsd_threshold: 5.0
+negsteer_contact_cutoff: 4.5
+negsteer_no_kernels: true
+negsteer_postprocess_rmsd_threshold: 5.0
+negsteer_postprocess_metric_column: "steered_ra_eff_vs_truth"
+negsteer_postprocess_contact_cutoff: 5.0
+max_boltz2_parallel: 24
+
+# A second cohort through the same machinery. On here because the controls
+# have never run on this branch outside a stub.
+run_negative_controls: true
+negsteer_controls_n_designs: 1
+
+# ── Orthogonal metrics ───────────────────────────────────────────────────
+# Unchanged from params_full_test.yml.  AlphaFold3 is gone on this branch,
+# so no af3_* settings appear and the merge treats its absent rows as the
+# non-gating af3_nomsa_missing flag, which is what it always did when the
+# AF3 stream was skipped.
+interface_plddt_trim_threshold: 50.0
+interface_intact_threshold: 5.0
+weighted_jaccard_pair_cutoff: 8.0
+orthogonal_filter_sc_min: 0.55
+orthogonal_filter_bsa_min: 600
+orthogonal_filter_plddt_min: 0.75
