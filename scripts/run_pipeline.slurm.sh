@@ -11,10 +11,9 @@
 # so naming an address here would be both site-specific and redundant.
 #SBATCH --mail-type=END,FAIL
 #
-# No -p: the partition is site-specific.  Set RECEPTOR_PARTITION_HEAD in
-# site.conf and submit with scripts/submit.sh, which passes it as `sbatch -p`,
-# where it beats both the environment and a header line.  A plain
-# `sbatch scripts/run_pipeline.slurm.sh ...` takes the cluster's default partition.
+# No -p: the partition is site-specific and nothing site-specific is tracked
+# here.  Run this script directly and it resubmits itself with
+# RECEPTOR_PARTITION_HEAD from site.conf; see the block that does it below.
 
 set -euo pipefail
 
@@ -101,6 +100,24 @@ _REPO_ROOT="$(cd "${_SELF_DIR}/.." && pwd)"
 # shellcheck source=scripts/site_conf.sh
 source "${_SELF_DIR}/site_conf.sh"
 PIPELINE_DIR="${RECEPTOR_PIPELINE_DIR:-${_REPO_ROOT}}"
+
+# Run directly rather than through sbatch, and this submits itself with the
+# head partition from site.conf:
+#
+#     scripts/run_pipeline.slurm.sh params.yml
+#
+# The partition cannot be an #SBATCH header, because nothing site-specific is
+# tracked in this repository, and a header cannot read site.conf. Without one
+# this cluster's job_submit/lua plugin chose jic-training, which caps at two
+# days against a 72h request, with EnforcePartLimits=NO so the job is accepted
+# at submit and killed at the limit instead.
+#
+# `sbatch scripts/run_pipeline.slurm.sh ...` still works and still takes
+# whatever partition the caller gives it, because SLURM_JOB_ID is set by then.
+if [ -z "${SLURM_JOB_ID:-}" ]; then
+    exec sbatch ${RECEPTOR_PARTITION_HEAD:+-p "${RECEPTOR_PARTITION_HEAD}"} \
+        "${_SELF_DIR}/$(basename "${BASH_SOURCE[0]}")" "${PARAMS_FILE}" "$@"
+fi
 NEXTFLOW_IMG="${PIPELINE_DIR}/containers/NextFlow.img"
 # Combined container providing RFDiffusion, ProteinMPNN and MMseqs2.
 # Its filename/recipe still bundle HADDOCK3, but the haddock3 CLI is
