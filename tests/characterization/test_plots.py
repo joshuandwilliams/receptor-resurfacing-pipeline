@@ -34,7 +34,8 @@ live list.)
 Producers (by filename prefix; full mapping in plan §2.7):
 - ``negsteer_*.png``   → ``NEGSTEER_PLOTS`` / ``NEGSTEER_WITHIN_SEQUENCE_PLOTS``
                          (``bin/negsteer_plots.py`` / within-sequence variants)
-- ``orthogonal_*.png`` → ``ORTHOG_PLOTS`` / ``bin/orthogonal_plots.py``
+- ``orthogonal_*.png`` → ``ORTHOG_PLOTS`` /
+                         ``bin/orthogonal_metrics_plots.py``
 
 Plots emitted by the orthogonal_metrics module are absent from the
 per-module reference set (the AF3/biophys/rosetta streams that feed those
@@ -85,7 +86,6 @@ def _enumerate_pngs() -> list[tuple[str, str]]:
 # feed them did not run on the per-module fixture). Kept as parametrize
 # placeholders so the reference can be extended without new tests.
 _ORTHOGONAL_PLOTS_PLACEHOLDERS: list[tuple[str, str]] = [
-    ("orthogonal_metrics", "orthogonal_af3_vs_boltz.png"),
     ("orthogonal_metrics", "orthogonal_combined_cohort_summary.png"),
     ("orthogonal_metrics", "orthogonal_filter_cascade.png"),
     ("orthogonal_metrics", "orthogonal_metrics_vs_composite.png"),
@@ -96,12 +96,32 @@ _PNGS_PRESENT = _enumerate_pngs()
 _PNGS = sorted(set(_PNGS_PRESENT) | set(_ORTHOGONAL_PLOTS_PLACEHOLDERS))
 
 
+# Every one of these figures is saved with ``bbox_inches="tight"``, so its
+# pixel size follows the rendered extent of its text, and two hosts with
+# different font metrics render the same figure at slightly different sizes.
+# At the default 0% the strategy can therefore only pass when the reference
+# and the run were rendered on the same machine -- which is not the documented
+# route: tests/characterization/README.md has the tier run on a laptop against
+# a cluster run.
+#
+# 1% is measured, not guessed. Rendering the SAME plot code on both hosts
+# against the 2026-12-19 reference run's own CSVs gave, cluster against Mac:
+# cascade 0.07% / 0.82%, metrics-vs-composite 0.05% / 0.09%, combined summary
+# 0.13% / 0.03%, af3-vs-boltz 0.24% / 0.23% (width / height). The largest is
+# 0.82%. For contrast, the content change in the same session -- dropping the
+# AF3 column from the combined summary -- moved its width 5.26% on one host,
+# so a real column leaving is still five times the tolerance.
+_PNG_SIZE_TOLERANCE_PCT = 1.0
+
+
 @pytest.mark.check_test_run
 @pytest.mark.parametrize(
     ("stage", "filename"),
     _PNGS,
     ids=[f"{s}-{f}" for s, f in _PNGS],
 )
+
+
 def test_plot_from_plot_module(stage_reference_root, stage_output_root, stage, filename):
     """matplotlib plot module (see filename prefix in module docstring) — PNG-RENDERED."""
     ref_root = stage_reference_root(stage)
@@ -113,4 +133,6 @@ def test_plot_from_plot_module(stage_reference_root, stage_output_root, stage, f
             "the producer chain feeding this plot did not run on the per-module fixture."
         )
     out_root = stage_output_root(stage)
-    compare_png_rendered(target, out_root / rel).assert_passed()
+    compare_png_rendered(
+        target, out_root / rel, size_tolerance_pct=_PNG_SIZE_TOLERANCE_PCT,
+    ).assert_passed()

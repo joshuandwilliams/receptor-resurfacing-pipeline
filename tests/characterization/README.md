@@ -51,11 +51,19 @@ RECEPTOR_STAGE_OUTPUT_ROOT=<outdir of a finished run> \
 ```
 
 That is how the tier was run on 2026-12-19 against the RFD4-Proteina
-reference run: 369 passed, 16 skipped, 0 failed, on the Mac with the run tree
-reached over the group-scratch mount. No test in this tier needs the cluster:
+reference run, on the Mac with the run tree reached over the group-scratch
+mount. No test in this tier needs the cluster:
 `test_survivor_manifest_from_extract_survivor_manifest_py` is the only one
 that reads paths the run stamped on another host, and it resolves them
 through a prefix swap it derives from the manifest.
+
+370 passed, 2 skipped, 0 failed, once the plotting change later that day has
+been through ORTHOG_PLOTS. Before that one comparison is red on purpose; see
+the last section of `docs/known_defects.md`. The 2 skips are
+`cycle_0/true_interface_residues.txt` and `wrong_interface_residues.txt` on
+the one cohort sequence in sampling mode, where the engine does not write
+them. Every other skip was removed on 2026-12-19: a skip no run can turn into
+a pass is a test that is not there.
 
 Without the override it falls back to a **per-stage** output directory inside
 the checkout, one per stage in `STAGE_ROOTS`:

@@ -28,6 +28,7 @@ _REPO_ROOT = _discover_repo_root()
 # `<stage_dir>/example_output_files/` (the reference set) and
 # `<stage_dir>/receptor_resurfacing_results/` (the per-module test's output).
 STAGE_ROOTS: dict[str, str] = {
+    "preprocessing":      "tests/preprocessing",
     "rfd4":               "tests/rfd4",
     "negative_steering":  "tests/negative_steering",
     "orthogonal_metrics": "tests/orthogonal_metrics",

@@ -1066,7 +1066,7 @@ workflow MAIN_PIPELINE {
     //   ${params.outdir}/negative_steering/cross_sequence_summary.csv
     //   ${params.outdir}/negative_steering/cross_sequence_summary_with_interface_metrics.csv
     //   ${params.outdir}/orthogonal_metrics/survivors_with_orthogonal_metrics.csv
-    //   ${params.outdir}/plots/orthogonal_*.png  (4 diagnostic plots)
+    //   ${params.outdir}/plots/orthogonal_*.png  (3 diagnostic plots)
     //   plus per-sequence workdirs under ${params.outdir}/negative_steering/runs/
     //   and per-survivor AF3/biophysical/Rosetta artifacts under
     //   ${params.outdir}/orthogonal_metrics/{af3_nomsa,biophysical,rosetta}/<seq_name>/

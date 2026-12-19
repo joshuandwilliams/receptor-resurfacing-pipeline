@@ -1154,13 +1154,121 @@ logic:          1954 passed,  8 skipped, coverage 100.00% of 7799 statements
 ```
 
 Both measured on the Mac against the run tree over the group-scratch mount,
-so nothing in this tier needs the cluster.
+so nothing in this tier needs the cluster. See the next section for what
+happened to the 16 skips.
 
-The 16 skips each name their file: 10 `cycle_0/effector_template.cif`, one
-per cohort sequence, absent throughout because the engine's
-`--effector-template` defaults to off; 2 `inputs/receptor.fasta` on the
-controls, which carry `control_<name>_receptor.fasta` instead; 2 interface
-logs on `design_42_seq_0` in sampling mode; 1
-`cross_sequence_summary_with_interface_metrics.csv`, which
-test_orthogonal_metrics.py owns the pin for; and 1 `preprocessing`, which has
-no per-module reference set and skipped before this change too.
+## 14 of the 16 skips were permanent, and AF3 left the plots (2026-12-19)
+
+A skip that no run can ever turn into a pass is a test that does not exist,
+written so it looks like it does. Of the 16, 14 were that and 2 were not.
+
+### Deleted: the effector-template pin, 10 of the 16
+
+`cycle_0/effector_template.cif` is written by the engine only when
+`--effector-template` is passed. `modules/negative_steering.nf:236-249` is the
+whole `negsteer run` invocation and it does not pass it, and the engine's own
+help at `bin/boltz2_negative_steering.py:3214-3220` says the flag is "OFF by
+default". So the file is never written, and
+`bin/extract_survivor_manifest.py:235-245` substitutes the `bin/NO_FILE`
+sentinel rather than skipping the survivor, which is why all 109 rows of the
+reference run still reach the manifest with
+`effector_template_cif_abs` pointing at `bin/NO_FILE`. Turning the flag on is
+a change of behaviour, not a test fix, so the test went instead.
+
+### Narrowed: the receptor-FASTA pin, 2 of the 16
+
+`test_inputs_receptor_fasta_from_negative_steering_run_one_sh` was
+parametrized over the whole cohort including the two controls, which never
+have `inputs/receptor.fasta`: `bin/build_control_sequences.py` writes
+`control_polyA_receptor.fasta` and `control_scrambled_receptor.fasta`
+instead, and those are pinned by
+`test_control_inputs_fasta_from_negative_steering_run_one_sh`. It now runs
+over `STEERED_COHORT`.
+
+### Deleted: a placeholder that looked in the wrong reference root, 1 of the 16
+
+`test_negsteer_cohort.py` carried a copy of
+`test_cross_sequence_summary_with_interface_metrics_from_compute_interface_metrics_py`
+whose file is published under the orthogonal_metrics reference root, not this
+stage's, so it could only ever skip. `test_orthogonal_metrics.py` has the
+real pin.
+
+### Made real: preprocessing, 1 of the 16
+
+`test_preprocessing.py` was `pytest.mark.skip` at module scope, on the
+grounds that preprocessing had no per-module reference set. The file it wants,
+`preprocessing/processed_contigs.txt`, is 30 bytes and every full run
+publishes it, so `tests/preprocessing/example_output_files/` now holds it with
+a one-line manifest, `preprocessing` is in `STAGE_ROOTS`, and the test runs
+TEXT-EXACT. Its producer is `bin/resolve_contigs.py`, not the
+`bin/rfdiffusion_contigs.py` the docstring still named.
+
+### Kept: the two sampling-mode absences
+
+`cycle_0/true_interface_residues.txt` and `wrong_interface_residues.txt` are
+absent for `design_42_seq_0` only. They are guarded by `if not sampling_mode`
+at `bin/boltz2_negative_steering.py:2560` in the engine, and a run whose
+interfaces do not coincide produces them. These are conditional, not
+permanent, and pinning the absence is the point.
+
+```
+check_test_run:  370 passed, 2 skipped, 0 failed
+```
+
+### AF3 out of the plots
+
+No AlphaFold3 stage runs on this branch, and it showed: all seven
+`af3_nomsa_*` columns are empty in every one of the 109 rows of
+`survivors_with_orthogonal_metrics.csv`, and every row carries the
+`af3_nomsa_missing` flag. `bin/orthogonal_metrics_plots.py` drew that nothing
+four times over, so four things went:
+
+- `plot_af3_vs_boltz` and `orthogonal_af3_vs_boltz.png` with it. Its x-axis
+  was `af3_nomsa_best_ra_eff`, so every point landed in its missing-AF3
+  right-arrow stack at the axis edge. Three published figures now, not four.
+- The trailing yellow informational bar on the filter cascade, and the
+  third legend entry that explained it. Four bars now: 109 → 101 after Sc,
+  100 after BSA, 100 after interface pLDDT.
+- The fifth panel of metrics-vs-composite. Four panels in the same 3x2 grid,
+  two cells switched off instead of one.
+- The `AF3 ra_eff (best)` column of the combined cohort summary.
+
+`af3_nomsa_total_predictions` also left `ORTHOG_PRESENCE_COLS`, the check for
+whether a survivor entered the orthogonal stage at all. It is empty in every
+row, so it could never make that check true.
+
+What is NOT removed, and why: the seven `af3_nomsa_*` columns and the
+`af3_nomsa_missing` flag in `survivors_with_orthogonal_metrics.csv`. Taking
+those out means editing `bin/merge_orthogonal_metrics.py`,
+`modules/negsteer_orthogonal_metrics.nf`'s `--af3-summaries-glob` and header
+padding, main.nf's channel plumbing, `bin/af3_confidence.py` and
+`bin/orthogonal_metrics.py`'s `AF3ConfidenceAggregate`,
+`pipeline_thresholds.orthogonal_af3_ra_max` and
+`validate_params.orthogonal_filter_af3_ra_max` -- and hand-editing the
+committed reference CSVs, which would leave them no longer derived from any
+run. That is its own change with its own run to validate it.
+
+### PNG-RENDERED needed a size tolerance
+
+`compare_png_rendered` defaults to requiring the exact pixel size, and every
+one of these figures is saved with `bbox_inches="tight"`, so its size follows
+the rendered extent of its text. The default therefore only ever passed when
+the reference and the run were rendered on the same machine, which the
+documented route is not: the tier runs on a laptop against a cluster run.
+
+1% is measured. Rendering the same plot code on both hosts against the
+reference run's own CSVs gave, cluster against Mac: cascade 0.07% / 0.82%,
+metrics-vs-composite 0.05% / 0.09%, combined summary 0.13% / 0.03%,
+af3-vs-boltz 0.24% / 0.23% (width / height). The largest is 0.82%. Dropping
+the AF3 column from the combined summary moved its width 5.26% on one host,
+so a column leaving is still five times the tolerance.
+
+### One test is red until the pipeline is re-run
+
+`test_plot_from_plot_module[orthogonal_metrics-orthogonal_combined_cohort_summary.png]`
+fails, correctly. The committed reference is what the current code draws, 3783
+px wide with three orthogonal columns; the reference run's own `plots/`
+directory still holds the 3998 px four-column figure its code drew before this
+change. The other two orthogonal figures pass, because losing a bar and a
+panel moved them under 1%. It clears when ORTHOG_PLOTS next runs, which needs
+no GPU and no re-prediction -- the two CSVs it reads are already on disk.

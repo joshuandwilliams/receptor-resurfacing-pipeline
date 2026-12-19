@@ -17,4 +17,9 @@ orthogonal_metrics/survivor_manifest.csv
 # placeholders that skipped. The per-survivor af3_nomsa/, biophysical/ and
 # rosetta/ summaries stay unpinned: the merged table carries all of them.
 orthogonal_metrics/survivors_with_orthogonal_metrics.csv
+
+# Three PNGs, not four.  orthogonal_af3_vs_boltz.png went on 2026-12-19 with
+# the AlphaFold3 stage: its x-axis was af3_nomsa_best_ra_eff, which is empty
+# in every row of a run on this branch.  The glob needs no edit for that, and
+# is left as a glob so a new figure is picked up without one.
 plots/orthogonal_*.png

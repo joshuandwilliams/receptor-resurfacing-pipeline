@@ -142,6 +142,14 @@ SEQUENCE_COHORT = [
     "input_control_scrambled",
 ]
 
+# The controls stage their receptor under a name of their own,
+# ``control_polyA_receptor.fasta`` and ``control_scrambled_receptor.fasta``,
+# written by bin/build_control_sequences.py. They never have
+# ``inputs/receptor.fasta``, so parametrizing a test of that file over them
+# only ever produced two skips. Those two FASTAs are pinned by
+# ``test_control_inputs_fasta_from_negative_steering_run_one_sh`` instead.
+STEERED_COHORT = [s for s in SEQUENCE_COHORT if not s.startswith("input_control_")]
+
 
 @pytest.fixture
 def ref(stage_reference_root):
@@ -270,15 +278,12 @@ def test_inputs_effector_fasta_from_negative_steering_run_one_sh(ref, out, seque
 
 
 @pytest.mark.check_test_run
-@pytest.mark.parametrize("sequence", SEQUENCE_COHORT)
+@pytest.mark.parametrize("sequence", STEERED_COHORT)
 def test_inputs_receptor_fasta_from_negative_steering_run_one_sh(ref, out, sequence):
     """bin/negative_steering_run_one.sh staging — TEXT-EXACT (inputs/receptor.fasta).
 
-    Both controls (``input_control_polyA``, ``input_control_scrambled``) lack
-    ``inputs/receptor.fasta`` — they instead carry
-    ``control_polyA_receptor.fasta`` and ``control_scrambled_receptor.fasta``,
-    pinned separately by ``test_control_inputs_fasta_from_negative_steering_run_one_sh``.
-    The skip on those sequences pins the receptor.fasta absence.
+    Over ``STEERED_COHORT``, not the full one: see the note on that list for
+    why the controls are not in it.
     """
     ref_dir, act_dir = _per_sequence_dir(ref, out, sequence)
     target = ref_dir / "inputs" / "receptor.fasta"
@@ -329,18 +334,6 @@ def test_cycle_0_contaminated_from_reversion_py(ref, out, sequence):
     target = ref_dir / "cycle_0" / "contaminated.json"
     _maybe_skip(target, sequence, "cycle_0/contaminated.json")
     compare_json_schema(target, act_dir / "cycle_0" / "contaminated.json").assert_passed()
-
-
-@pytest.mark.check_test_run
-@pytest.mark.parametrize("sequence", SEQUENCE_COHORT)
-def test_cycle_0_effector_template_from_extract_effector_template_cif(
-    ref, out, sequence,
-):
-    """bin/boltz2_negative_steering.py::extract_effector_template_cif — TEXT-EXACT."""
-    ref_dir, act_dir = _per_sequence_dir(ref, out, sequence)
-    target = ref_dir / "cycle_0" / "effector_template.cif"
-    _maybe_skip(target, sequence, "cycle_0/effector_template.cif")
-    compare_text_exact(target, act_dir / "cycle_0" / "effector_template.cif").assert_passed()
 
 
 @pytest.mark.check_test_run

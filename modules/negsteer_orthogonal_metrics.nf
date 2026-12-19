@@ -127,7 +127,10 @@ process NEGSTEER_ORTHOGONAL_METRICS {
  * only the production docstring header changed.
  *
  * Four PNGs:
- *   1. orthogonal_af3_vs_boltz.png             cross-model ra_eff agreement
+ *   (orthogonal_af3_vs_boltz.png was the first of these.  It plotted
+ *   af3_nomsa_best_ra_eff against Boltz, and went on 2026-12-19 with the
+ *   AlphaFold3 stage: there is no AF3 on this branch, so its x-axis column
+ *   is empty in every row.)
  *   2. orthogonal_filter_cascade.png           gating cascade waterfall
  *                                              with trailing AF3 informational bar
  *   3. orthogonal_metrics_vs_composite.png     2x3 scatter: composite vs each metric

@@ -21,23 +21,16 @@ this file.
 Plots produced
 --------------
 
-orthogonal_af3_vs_boltz.png
-    Scatter of af3_nomsa_best_ra_eff (x) against Boltz
-    rep_ra_eff_vs_truth_median (y), coloured by negsteer tier.  The
-    region beyond af3_ra_max is shaded pale red.  AF3 is
-    informational and does not gate passes_orthogonal_filters.
-
 orthogonal_filter_cascade.png
     Waterfall over the flags in orthogonal_flags, in the order
-    sc → bsa → interface_plddt, with a trailing yellow AF3 bar.  Only
-    the AF3 bar is informational.  The real gate is Sc and BSA.
+    sc → bsa → interface_plddt.  The real gate is Sc and BSA:
     merge_orthogonal_metrics.py emits no interface_plddt or ΔΔG flag,
     so the third bar never drops anyone.
 
 orthogonal_metrics_vs_composite.png
-    Five-panel scatter of composite_score (y) against each orthogonal
-    metric (x).  The panels are Sc, BSA, interface_plddt, ΔΔG and AF3
-    ra_eff.  Replaces the earlier strip-plot distributions and the
+    Four-panel scatter of composite_score (y) against each orthogonal
+    metric (x).  The panels are Sc, BSA, interface_plddt and ΔΔG.
+    Replaces the earlier strip-plot distributions and the
     standalone ΔΔG plot, both of which carried no information at small
     n.  Composite is the upstream ranker, so each panel shows whether
     that metric agrees with the composite ranking or fights it.
@@ -47,7 +40,7 @@ orthogonal_combined_cohort_summary.png
     tier, then by whether every thresholded Boltz-2 confidence metric
     passes, then by descending cross_composite_score.  Columns span
     the negsteer cascade (Boltz pose, confidence suite, n_mutations)
-    and the orthogonal cascade (AF3 ra_eff, Sc, BSA, ΔΔG).  Sequences
+    and the orthogonal cascade (Sc, BSA, ΔΔG).  Sequences
     that never reached the orthogonal stage get grey-hatched cells
     there.  Tier is a left-edge coloured stripe.  Built for wet-lab
     triage of the full cohort.
@@ -91,14 +84,12 @@ try:
     _sys.path.insert(0, str(Path(__file__).resolve().parent))
     from pipeline_thresholds import PipelineInternalThresholds as _PIT  # noqa: E402
     _T = _PIT.default()
-    ORTHOG_AF3_RA_MAX  = _T.orthogonal_af3_ra_max
     ORTHOG_SC_MIN      = _T.orthogonal_sc_min
     ORTHOG_BSA_MIN     = _T.orthogonal_bsa_min
     ORTHOG_PLDDT_MIN   = _T.orthogonal_plddt_min_informational
     DDG_BENNETT_REFERENCE   = _T.orthogonal_ddg_max
     COMPOSITE_RA_EFF_WEIGHT = _T.composite_ra_eff_weight
 except Exception:  # pragma: no cover - pipeline_thresholds sits beside this file in bin/, which this module puts on sys.path first
-    ORTHOG_AF3_RA_MAX  = 5.0
     ORTHOG_SC_MIN      = 0.55
     ORTHOG_BSA_MIN     = 600.0
     ORTHOG_PLDDT_MIN   = 0.75
@@ -202,155 +193,17 @@ def _short_name(name: str) -> str:
         n = n.replace("_seq_", "_s")
         return f"d{n}"
     return n
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# Plot 1: AF3 vs Boltz ra_eff scatter (the headline orthogonal plot)
-# ═══════════════════════════════════════════════════════════════════════════
-
-def plot_af3_vs_boltz(rows: List[Dict], out_path: str) -> bool:
-    """Scatter: AF3-no-MSA best ra_eff (x) vs Boltz median ra_eff (y).
-
-    Points are coloured by negsteer tier (A/B/C/none), per COLOUR_TIER.
-    The threshold line and shaded fail-region carry AF3 pass/fail.  A
-    tier-A point to the right of the threshold is a candidate that
-    passed negsteer's gating but disagreed with AF3.
-
-    Before 2026-04-29 this plot bucketed points by
-    passes_orthogonal_filters, the global pass-all flag.  Every point
-    then read "Fail" if it failed any one filter, even where its own
-    metric was fine.  Tier colouring avoids that.  Tier is a discrete
-    cohort-level signal and the threshold line covers per-metric
-    pass/fail.
-    """
-    # Bucket points by tier.
-    pts_by_tier: Dict[str, List[Tuple[float, float, str]]] = {
-        "A": [], "B": [], "C": [], "none": [],
-    }
-    pts_missing_af3: List[Tuple[float, str]] = []   # only Boltz available
-
-    for row in rows:
-        boltz_ra = _try_float(row.get("rep_ra_eff_vs_truth_median"))
-        af3_ra   = _try_float(row.get("af3_nomsa_best_ra_eff"))
-        if boltz_ra is None and af3_ra is None:
-            continue
-        name = row.get("mpnn_sequence", "?")
-        if af3_ra is None and boltz_ra is not None:
-            pts_missing_af3.append((boltz_ra, name))
-            continue
-        if boltz_ra is None:
-            continue
-        tier = (row.get("cross_tier") or "none").strip() or "none"
-        if tier not in pts_by_tier:
-            tier = "none"
-        pts_by_tier[tier].append((af3_ra, boltz_ra, name))
-
-    total_plotted = sum(len(v) for v in pts_by_tier.values())
-    if not (total_plotted or pts_missing_af3):
-        _make_empty_plot("No ra_eff data available", out_path)
-        return False
-
-    fig, ax = plt.subplots(figsize=(7, 6))
-
-    # Axis range.  AF3 routinely returns 30–40 Å on bad candidates, so
-    # the x-axis has to reach the data.  ORTHOG_AF3_RA_MAX * 1.5 is
-    # only the floor.
-    all_x = [p[0] for v in pts_by_tier.values() for p in v]
-    all_y = ([p[1] for v in pts_by_tier.values() for p in v]
-             + [p[0] for p in pts_missing_af3])
-    if not all_x:
-        x_max = ORTHOG_AF3_RA_MAX * 2
-    else:
-        x_max = max(all_x) * 1.10
-    if not all_y:
-        y_max = ORTHOG_AF3_RA_MAX * 2  # pragma: no cover - every point past the guard above carries a Boltz value, so all_y is never empty
-    else:
-        y_max = max(all_y) * 1.10
-    axis_max = max(x_max, y_max, ORTHOG_AF3_RA_MAX * 1.5)
-
-    # Pale-red shading for the AF3-fail region (x ≥ ORTHOG_AF3_RA_MAX).
-    # Flags cross-model disagreement; it is not a drop.
-    ax.axvspan(ORTHOG_AF3_RA_MAX, axis_max,
-               color=COLOUR_FAIL, alpha=0.08, zorder=0)
-
-    # y = x diagonal — the perfect cross-model agreement reference.
-    ax.plot([0, axis_max], [0, axis_max], color=COLOUR_DIAG,
-            linewidth=0.8, linestyle="--", alpha=0.6, zorder=1,
-            label="y = x (perfect agreement)")
-
-    # AF3 threshold as a thin boundary line.  The shading is the
-    # primary visual.
-    ax.axvline(ORTHOG_AF3_RA_MAX, color=COLOUR_THRESHOLD,
-               linestyle="--", linewidth=1.0, alpha=0.7, zorder=1,
-               label=f"af3_ra_max = {ORTHOG_AF3_RA_MAX} Å")
-
-    # One scatter per tier.  Order matters for z-stacking: A over B
-    # over C over none, so higher-quality tiers aren't hidden by
-    # lower-quality ones in clustered regions.
-    for tier in ("none", "C", "B", "A"):
-        tier_pts = pts_by_tier[tier]
-        if not tier_pts:
-            continue
-        ax.scatter(
-            [p[0] for p in tier_pts],
-            [p[1] for p in tier_pts],
-            s=80, c=COLOUR_TIER[tier], edgecolor="black",
-            linewidth=0.5, alpha=0.9,
-            label=f"Tier {tier} (n={len(tier_pts)})"
-                  if tier != "none" else f"No tier (n={len(tier_pts)})",
-            zorder={"none": 3, "C": 4, "B": 5, "A": 6}[tier],
-        )
-
-    # Missing AF3 — drawn at the right edge as a white right-arrow.
-    if pts_missing_af3:
-        for boltz_ra, name in pts_missing_af3:
-            ax.scatter(axis_max * 0.97, boltz_ra,
-                       marker=">", s=100, c="white",
-                       edgecolor="black", linewidth=0.6, alpha=0.85,
-                       zorder=4)
-        ax.text(axis_max * 0.97, axis_max * 0.02,
-                f"AF3 missing\n(n={len(pts_missing_af3)})",
-                ha="right", va="bottom", fontsize=8, color="black",
-                style="italic")
-
-    # Survivor-name annotations removed 2026-04-28.  Even with greedy
-    # 4-corner anti-overlap placement, labels in clustered regions read
-    # as noise and add nothing beyond the colour.  The combined cohort
-    # summary plot carries the per-survivor detail.  This scatter is for
-    # cohort-level cross-model agreement.
-
-    ax.set_xlim(0, axis_max)
-    ax.set_ylim(0, axis_max)
-    ax.set_xlabel("AF3-no-MSA best ra_eff (Å)", fontsize=10)
-    ax.set_ylabel("Boltz median ra_eff (Å)", fontsize=10)
-    ax.grid(True, linestyle="-", linewidth=0.3, alpha=0.4, color="grey")
-    ax.set_axisbelow(True)
-    # Legend above the axes so it never overlaps data points.  ncol
-    # spreads the entries into one row.
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02),
-              ncol=4, fontsize=8, framealpha=0.95)
-    ax.set_aspect("equal", adjustable="box")
-
-    plt.tight_layout()
-    plt.savefig(out_path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    return True
-
-
 # ═══════════════════════════════════════════════════════════════════════════
 # Plot 2: Filter cascade
 # ═══════════════════════════════════════════════════════════════════════════
 
 # Order matters.  The cascade applies these in order, so each bar
 # reads "would survive if only this and the earlier filters applied".
-# AF3 was demoted from gating to informational on 2026-04-28.  It is a
-# trailing bar after this cascade, in yellow rather than cascade-red,
-# so the informational-vs-gating split is visible.
 #
-# Caveat: merge_orthogonal_metrics.py emits only sc_*, bsa_* and
-# af3_nomsa_* flags.  Nothing in the pipeline writes
-# interface_plddt_too_low or interface_plddt_missing, so the third bar
-# below always drops zero survivors.  It is drawn for reference.
+# Caveat: of the three, merge_orthogonal_metrics.py emits only sc_* and
+# bsa_* flags.  Nothing in the pipeline writes interface_plddt_too_low or
+# interface_plddt_missing, so the third bar below always drops zero
+# survivors.  It is drawn for reference.
 FILTER_ORDER = [
     ("sc_too_low",                 f"sc\n≥ {ORTHOG_SC_MIN}",
      "sc_missing"),
@@ -360,24 +213,20 @@ FILTER_ORDER = [
      "interface_plddt_missing"),
 ]
 
-# Informational AF3 flags (trailing bar, not in the gating cascade).
-AF3_FLAGS = ("af3_nomsa_ra_eff_too_high", "af3_nomsa_missing")
-
-# Yellow for the AF3-trailing-bar drop.  Separates "lost to AF3
-# disagreement" from the cascade-red gating drops.
-COLOUR_AF3_DROP = "#FFB000"
-
 
 # Columns whose presence means a survivor actually entered the
-# orthogonal stage, so AF3 / biophysical / Rosetta were attempted.
+# orthogonal stage, so the biophysical and Rosetta streams were attempted.
 # merge_orthogonal_metrics.py builds
 # survivors_with_orthogonal_metrics.csv from the upstream extended CSV
 # and carries forward every upstream row, even rows with no orthogonal
 # metrics (those get blank orthogonal columns and `*_missing` flags).
 # The cascade should reflect only what was filtered, so pre-filter on
 # any of these being non-empty.
+#
+# af3_nomsa_total_predictions was the first entry until 2026-12-19.  There
+# is no AlphaFold3 stage on this branch, so the column is empty in every
+# row of the merged CSV and could never make this check true.
 ORTHOG_PRESENCE_COLS = (
-    "af3_nomsa_total_predictions",
     "bsa",
     "sc",
     "rosetta_ddg",
@@ -400,11 +249,10 @@ def plot_filter_cascade(rows: List[Dict], out_path: str) -> bool:
 
     Pre-filters to rows that actually entered the orthogonal stage.
     The merge step copies through every upstream row whether or not
-    AF3/biophysical/Rosetta ran, so the raw row count overstates what
-    the cascade filters.
+    the biophysical and Rosetta streams ran, so the raw row count
+    overstates what the cascade filters.
 
-    Cumulative-AND over FILTER_ORDER (sc → bsa → interface_plddt),
-    then a trailing yellow informational bar for AF3 disagreement.
+    Cumulative-AND over FILTER_ORDER (sc → bsa → interface_plddt).
     Only sc and bsa actually drop anyone; see FILTER_ORDER."""
     if not rows:
         _make_empty_plot("No survivors in input CSV", out_path)
@@ -443,25 +291,7 @@ def plot_filter_cascade(rows: List[Dict], out_path: str) -> bool:
         survivors.append(survivors[-1] - newly_dropped)
         drops.append(newly_dropped)
 
-    # AF3 trailing bar: of the rows that survived the cascade, how many
-    # AF3 would also have dropped.  Informational.
-    af3_drop_from_survivors = 0
-    for i, flags in enumerate(flag_sets):
-        if i in cumulative_excluded:
-            continue
-        if any(f in flags for f in AF3_FLAGS):
-            af3_drop_from_survivors += 1
-    af3_remaining = survivors[-1] - af3_drop_from_survivors
-
-    # Append the AF3 step to the bar arrays.
-    survivors.append(af3_remaining)
-    drops.append(af3_drop_from_survivors)
-
-    labels = (
-        ["All survivors"]
-        + [f[1] for f in FILTER_ORDER]
-        + ["+ AF3 ra_eff\n(informational)"]
-    )
+    labels = ["All survivors"] + [f[1] for f in FILTER_ORDER]
 
     fig, ax = plt.subplots(figsize=(9, 5))
     xs = np.arange(len(labels))
@@ -470,15 +300,9 @@ def plot_filter_cascade(rows: List[Dict], out_path: str) -> bool:
     ax.bar(xs, survivors, color=COLOUR_PASS, edgecolor="black",
            linewidth=0.4, label="Passing", zorder=2)
 
-    # Drop bars: red for the cascade steps, yellow for the trailing AF3
-    # step.  Index 0 is the "All survivors" baseline and always has 0
-    # drops.  Indices 1..len-2 are the cascade, the last is AF3.
-    n_steps = len(labels)
-    drop_colours = (
-        [COLOUR_FAIL] * (n_steps - 1)   # cascade-red for cascade drops
-        + [COLOUR_AF3_DROP]              # yellow for AF3 trailing drop
-    )
-    ax.bar(xs, drops, bottom=survivors, color=drop_colours,
+    # Drop bars.  Index 0 is the "All survivors" baseline and always has
+    # 0 drops; the rest are the cascade.
+    ax.bar(xs, drops, bottom=survivors, color=COLOUR_FAIL,
            edgecolor="black", linewidth=0.4, alpha=0.85, zorder=2)
 
     # Annotate counts.
@@ -497,17 +321,14 @@ def plot_filter_cascade(rows: List[Dict], out_path: str) -> bool:
     ax.yaxis.grid(True, linestyle="-", linewidth=0.3, alpha=0.4, color="grey")
     ax.set_axisbelow(True)
 
-    # Custom 3-entry legend so the yellow AF3 bar is explained.
     legend_handles = [
         mpatches.Patch(color=COLOUR_PASS,
                         label="Passing"),
         mpatches.Patch(color=COLOUR_FAIL, alpha=0.85,
                         label="Dropped (gating)"),
-        mpatches.Patch(color=COLOUR_AF3_DROP, alpha=0.85,
-                        label="Dropped (AF3, informational)"),
     ]
     ax.legend(handles=legend_handles, loc="lower center",
-               bbox_to_anchor=(0.5, 1.02), ncol=3,
+               bbox_to_anchor=(0.5, 1.02), ncol=2,
                fontsize=9, framealpha=0.95)
 
     plt.tight_layout()
@@ -534,11 +355,11 @@ METRIC_VS_COMPOSITE_PANELS = [
      ORTHOG_PLDDT_MIN, ">=", "",       "fixed01"),
     ("rosetta_ddg",                           "Rosetta ΔΔG (REU)",
      DDG_BENNETT_REFERENCE, "<=", "REU", "auto"),
-    ("af3_nomsa_best_ra_eff",                 "AF3-no-MSA best ra_eff",
-     ORTHOG_AF3_RA_MAX, "<=", "Å",     "auto"),
-    # AF3-no-MSA best iPTM panel removed 2026-04-28.  It was out of
-    # scope for "metric vs composite".  af3_nomsa_best_iptm is in the
-    # merged survivors CSV but is not plotted anywhere now.
+    # The AF3-no-MSA panels are gone.  best_iptm went on 2026-04-28 as
+    # out of scope for "metric vs composite", and best_ra_eff on
+    # 2026-12-19 with the AlphaFold3 stage itself: this branch runs no
+    # AF3, so the column is empty in every row and the panel had no
+    # data to draw.
 ]
 
 
@@ -672,7 +493,7 @@ def plot_metrics_vs_composite(
         y_pad = max((y_top - y_bot) * 0.06, 0.03)
         ax.set_ylim(y_bot - 0.05, y_top + y_pad)
         # Bake the threshold into the x-axis label (was previously a
-        # legend entry).  e.g. "AF3 ra_eff (Å)  [thr ≤ 5]".  The unicode
+        # legend entry).  e.g. "BSA (Å²)  [thr ≥ 600 Å²]".  The unicode
         # ≤/≥ make this read more naturally than ascii <= / >=.
         op_glyph = {"<=": "≤", ">=": "≥"}.get(op, op or "")
         if threshold is not None and op_glyph:
@@ -811,11 +632,7 @@ COMBINED_SUMMARY_COLUMNS = [
      "weighted_jacc",   None,               None,  "0p2"),
     # ── Orthogonal ──────────────────────────────────────────────────────
     # These are missing for sequences that didn't reach the orthogonal
-    # stage; rendered as grey-hatched cells.  AF3 ra_eff is the BEST of
-    # 5 AF3 seeds (label suffix "(best)") and is INFORMATIONAL ONLY in
-    # the gate (see passes_orthogonal_filters — Sc+BSA+ΔΔG only).
-    ("af3_nomsa_best_ra_eff",                    "survivor",
-     "AF3 ra_eff (best)", ORTHOG_AF3_RA_MAX, "<=",  "0p2"),
+    # stage; rendered as grey-hatched cells.
     ("sc",                                        "survivor",
      "Sc",              ORTHOG_SC_MIN,      ">=",  "0p3"),
     ("bsa",                                       "survivor",
@@ -1211,14 +1028,11 @@ def main() -> int:
     }
 
     plots = [
-        ("AF3 vs Boltz ra_eff scatter (cross-model agreement)",
-         "orthogonal_af3_vs_boltz.png",
-         lambda p: plot_af3_vs_boltz(survivor_rows, p)),
-        ("Filter-cascade waterfall (AF3 informational)",
+        ("Filter-cascade waterfall",
          "orthogonal_filter_cascade.png",
          lambda p: plot_filter_cascade(survivor_rows, p)),
         ("Composite vs each orthogonal metric "
-         "(Sc / BSA / iface_plddt / ΔΔG / AF3 ra_eff)",
+         "(Sc / BSA / iface_plddt / ΔΔG)",
          "orthogonal_metrics_vs_composite.png",
          lambda p: plot_metrics_vs_composite(
              survivor_rows, cross_by_seq, p,

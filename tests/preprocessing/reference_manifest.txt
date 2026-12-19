@@ -1,0 +1,8 @@
+# tests/preprocessing/reference_manifest.txt
+# See header in tests/negative_steering/reference_manifest.txt for format.
+#
+# One file.  RESOLVE_CONTIGS turns the bare chain letters in params.contigs
+# into explicit residue ranges read off params.pdb_file, so the output is a
+# pure function of two committed inputs and is pinned TEXT-EXACT.
+
+preprocessing/processed_contigs.txt

@@ -314,12 +314,10 @@ def orthogonal_survivor_row(
     mpnn_sequence: str,
     cross_tier: str = "none",
     boltz_ra_eff: str | float = "",
-    af3_best_ra_eff: str | float = "",
     sc: str | float = "",
     bsa: str | float = "",
     rosetta_ddg: str | float = "",
     interface_plddt: str | float = "",
-    af3_total_predictions: str | int = "",
     flags: Sequence[str] = (),
     passes: str | None = None,
     row_type: str = "steered",
@@ -327,10 +325,16 @@ def orthogonal_survivor_row(
     """One row of survivors_with_orthogonal_metrics.csv.
 
     `flags` are the orthogonal_flags tokens merge_orthogonal_metrics.py writes:
-    sc_missing, sc_too_low:<v>, bsa_missing, bsa_too_low:<v>,
-    af3_nomsa_missing, af3_nomsa_ra_eff_too_high:<v>. `passes` defaults to the
-    value the merge step would derive, which is 1 exactly when no non-AF3 flag
-    is present, so a fixture cannot state a pass that contradicts its flags.
+    sc_missing, sc_too_low:<v>, bsa_missing, bsa_too_low:<v>, af3_nomsa_missing
+    and af3_nomsa_ra_eff_too_high:<v>. `passes` defaults to the value the merge
+    step would derive, which is 1 exactly when no non-AF3 flag is present, so a
+    fixture cannot state a pass that contradicts its flags.
+
+    The two af3_nomsa_* columns are emitted empty and are no longer settable.
+    The merge step still writes them, so the header has to carry them, but
+    there is no AlphaFold3 stage on this branch to fill them: all 109 rows of
+    the 2026-12-19 reference run have both blank. Nothing in
+    orthogonal_metrics_plots.py reads either column any more.
     """
     flag_list = list(flags)
     if passes is None:
@@ -342,8 +346,8 @@ def orthogonal_survivor_row(
         "cross_tier": cross_tier,
         "rep_ra_eff_vs_truth_median": str(boltz_ra_eff),
         "rep_interface_plddt_median": str(interface_plddt),
-        "af3_nomsa_best_ra_eff": str(af3_best_ra_eff),
-        "af3_nomsa_total_predictions": str(af3_total_predictions),
+        "af3_nomsa_best_ra_eff": "",
+        "af3_nomsa_total_predictions": "",
         "bsa": str(bsa),
         "sc": str(sc),
         "rosetta_ddg": str(rosetta_ddg),

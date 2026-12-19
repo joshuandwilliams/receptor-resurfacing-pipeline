@@ -70,8 +70,7 @@ def _cell(ax, row_idx: int, column: str):
 def _clean_survivor(name: str, **overrides) -> dict:
     kwargs = dict(
         mpnn_sequence=name, cross_tier="A", boltz_ra_eff=2.5,
-        af3_best_ra_eff=3.0, sc=0.70, bsa=900.0, rosetta_ddg=-40.0,
-        interface_plddt=0.80, af3_total_predictions=5,
+        sc=0.70, bsa=900.0, rosetta_ddg=-40.0, interface_plddt=0.80,
     )
     kwargs.update(overrides)
     return orthogonal_survivor_row(**kwargs)
@@ -203,127 +202,16 @@ def test_rep_n_mutations_reversion_with_no_count_is_missing():
 def test_rep_n_mutations_is_none_when_nothing_is_populated():
     assert op._rep_n_mutations(
         orthogonal_cross_row(mpnn_sequence="design_0_seq_0")) is None
-
-
-# ── Plot 1: AF3 vs Boltz ─────────────────────────────────────────────
-
-def test_af3_vs_boltz_groups_points_by_tier(tmp_path):
-    """One scatter per non-empty tier, and the legend reports each tier's n. A
-    tier string the colour map does not know falls back to "no tier" rather than
-    raising, because cross_tier is free text in the CSV."""
-    out = tmp_path / "af3.png"
-    rows = [
-        _clean_survivor("design_0_seq_0", cross_tier="A", af3_best_ra_eff=2.0,
-                        boltz_ra_eff=2.0),
-        _clean_survivor("design_1_seq_0", cross_tier="A", af3_best_ra_eff=3.0,
-                        boltz_ra_eff=3.0),
-        _clean_survivor("design_2_seq_0", cross_tier="B", af3_best_ra_eff=4.0,
-                        boltz_ra_eff=4.0),
-        _clean_survivor("design_3_seq_0", cross_tier="Z", af3_best_ra_eff=9.0,
-                        boltz_ra_eff=9.0),
-    ]
-    with figures_kept() as figs:
-        assert op.plot_af3_vs_boltz(rows, str(out)) is True
-        texts = [t.get_text() for t in figs()[-1].axes[0].get_legend().get_texts()]
-    assert "Tier A (n=2)" in texts
-    assert "Tier B (n=1)" in texts
-    assert "No tier (n=1)" in texts
-    assert_png_not_blank(out)
-
-
-def test_af3_vs_boltz_axis_reaches_the_data(tmp_path):
-    """AF3 routinely returns 30-40 Å on a bad candidate, so the axis cannot stop
-    at the threshold. The floor is ORTHOG_AF3_RA_MAX * 1.5 and the data wins when
-    it is larger: 40 Å of data gives 44."""
-    out = tmp_path / "af3.png"
-    rows = [_clean_survivor("design_0_seq_0", af3_best_ra_eff=40.0,
-                            boltz_ra_eff=3.0)]
-    with figures_kept() as figs:
-        op.plot_af3_vs_boltz(rows, str(out))
-        ax = figs()[-1].axes[0]
-    assert ax.get_xlim() == pytest.approx((0.0, 44.0))
-    assert ax.get_ylim() == ax.get_xlim()
-
-
-def test_af3_vs_boltz_axis_floor_applies_when_the_data_is_small(tmp_path):
-    out = tmp_path / "af3.png"
-    rows = [_clean_survivor("design_0_seq_0", af3_best_ra_eff=1.0,
-                            boltz_ra_eff=1.0)]
-    with figures_kept() as figs:
-        op.plot_af3_vs_boltz(rows, str(out))
-        lim = figs()[-1].axes[0].get_xlim()
-    assert lim == pytest.approx((0.0, op.ORTHOG_AF3_RA_MAX * 1.5))
-
-
-def test_af3_vs_boltz_draws_rows_without_af3_at_the_right_edge(tmp_path):
-    """AF3 can be missing while Boltz is present. Those rows become right-arrow
-    markers at the axis edge with a count, instead of vanishing."""
-    out = tmp_path / "af3.png"
-    rows = [
-        _clean_survivor("design_0_seq_0", af3_best_ra_eff=2.0, boltz_ra_eff=2.0),
-        _clean_survivor("design_1_seq_0", af3_best_ra_eff="", boltz_ra_eff=4.0),
-    ]
-    with figures_kept() as figs:
-        assert op.plot_af3_vs_boltz(rows, str(out)) is True
-        texts = [t.get_text() for t in figs()[-1].axes[0].texts]
-    assert any("AF3 missing\n(n=1)" == t for t in texts)
-    assert_png_not_blank(out)
-
-
-def test_af3_vs_boltz_with_only_missing_af3_rows_still_plots(tmp_path):
-    """No AF3 anywhere, which is what a run with the AF3 stream switched off
-    produces. With no x data to reach for, the x range falls back to twice the
-    threshold, and the axes are square so both ends come out at 10."""
-    out = tmp_path / "af3.png"
-    rows = [_clean_survivor("design_0_seq_0", af3_best_ra_eff="",
-                            boltz_ra_eff=4.0)]
-    with figures_kept() as figs:
-        assert op.plot_af3_vs_boltz(rows, str(out)) is True
-        lim = figs()[-1].axes[0].get_xlim()
-    assert lim == pytest.approx((0.0, op.ORTHOG_AF3_RA_MAX * 2))
-    assert_png_not_blank(out)
-
-
-def test_af3_vs_boltz_skips_rows_with_no_boltz_value(tmp_path):
-    """Boltz ra_eff is the y-axis, so a row without it cannot be placed. A row
-    with neither value is skipped before the tier lookup."""
-    out = tmp_path / "af3.png"
-    rows = [
-        _clean_survivor("design_0_seq_0", af3_best_ra_eff=2.0, boltz_ra_eff=""),
-        _clean_survivor("design_1_seq_0", af3_best_ra_eff="", boltz_ra_eff=""),
-        _clean_survivor("design_2_seq_0", af3_best_ra_eff=2.0, boltz_ra_eff=2.0),
-    ]
-    with figures_kept() as figs:
-        op.plot_af3_vs_boltz(rows, str(out))
-        texts = [t.get_text() for t in figs()[-1].axes[0].get_legend().get_texts()]
-    assert "Tier A (n=1)" in texts
-
-
-def test_af3_vs_boltz_with_no_ra_eff_data_returns_false_and_writes_a_file(tmp_path):
-    """No-data path. The return value is the documented False, and the
-    placeholder still has to appear because ORTHOG_PLOTS publishes a fixed
-    figure list."""
-    out = tmp_path / "af3.png"
-    rows = [_clean_survivor("design_0_seq_0", af3_best_ra_eff="",
-                            boltz_ra_eff="")]
-    assert op.plot_af3_vs_boltz(rows, str(out)) is False
-    assert_png_not_blank(out)
-
-
-def test_af3_vs_boltz_with_no_rows_returns_false_and_writes_a_file(tmp_path):
-    out = tmp_path / "af3.png"
-    assert op.plot_af3_vs_boltz([], str(out)) is False
-    assert_png_not_blank(out)
-
-
 # ── Plot 2: filter cascade ───────────────────────────────────────────
 
 def test_filter_cascade_counts_survivors_at_each_step(tmp_path):
     """Four rows that entered the stage. The sc step drops the sc_too_low row,
-    the bsa step drops the bsa_missing row, the interface_plddt step drops nobody
-    because nothing in the pipeline emits that flag, and the trailing
-    informational AF3 bar drops the row AF3 disagreed with. So the green bars
-    read 4, 3, 2, 2, 1 and the stacked drops read 0, 1, 1, 0, 1.
+    the bsa step drops the bsa_missing row, and the interface_plddt step drops
+    nobody because nothing in the pipeline emits that flag. So the green bars
+    read 4, 3, 2, 2 and the stacked drops read 0, 1, 1, 0.
+
+    Four bars, not five: the trailing informational AF3 bar went with the
+    AlphaFold3 stage on 2026-12-19.
     """
     out = tmp_path / "cascade.png"
     rows = [
@@ -332,18 +220,17 @@ def test_filter_cascade_counts_survivors_at_each_step(tmp_path):
                         flags=["sc_too_low:0.400"]),
         _clean_survivor("design_2_seq_0", bsa="",
                         flags=["bsa_missing"]),
-        _clean_survivor("design_3_seq_0", af3_best_ra_eff=30.0,
-                        flags=["af3_nomsa_ra_eff_too_high:30.00"]),
+        _clean_survivor("design_3_seq_0"),
     ]
     with figures_kept() as figs:
         assert op.plot_filter_cascade(rows, str(out)) is True
         ax = figs()[-1].axes[0]
         passing = [p.get_height() for p in ax.containers[0].patches]
         dropped = [p.get_height() for p in ax.containers[1].patches]
-    assert passing == [4, 3, 2, 2, 1]
-    assert dropped == [0, 1, 1, 0, 1]
+    assert passing == [4, 3, 2, 2]
+    assert dropped == [0, 1, 1, 0]
     assert _ticklabels(ax)[0] == "All survivors"
-    assert "informational" in _ticklabels(ax)[-1]
+    assert _ticklabels(ax)[-1].startswith("+ interface_plddt")
     assert_png_not_blank(out)
 
 
@@ -362,8 +249,8 @@ def test_filter_cascade_charges_a_doubly_failing_row_to_the_first_filter(tmp_pat
         ax = figs()[-1].axes[0]
         passing = [p.get_height() for p in ax.containers[0].patches]
         dropped = [p.get_height() for p in ax.containers[1].patches]
-    assert passing == [2, 1, 1, 1, 1]
-    assert dropped == [0, 1, 0, 0, 0]
+    assert passing == [2, 1, 1, 1]
+    assert dropped == [0, 1, 0, 0]
 
 
 def test_filter_cascade_excludes_rows_that_never_entered_the_stage(tmp_path):
@@ -374,17 +261,15 @@ def test_filter_cascade_excludes_rows_that_never_entered_the_stage(tmp_path):
     rows = [
         _clean_survivor("design_0_seq_0"),
         orthogonal_survivor_row(mpnn_sequence="design_1_seq_0",
-                                flags=["sc_missing", "bsa_missing",
-                                       "af3_nomsa_missing"]),
+                                flags=["sc_missing", "bsa_missing"]),
         orthogonal_survivor_row(mpnn_sequence="design_2_seq_0",
-                                flags=["sc_missing", "bsa_missing",
-                                       "af3_nomsa_missing"]),
+                                flags=["sc_missing", "bsa_missing"]),
     ]
     with figures_kept() as figs:
         op.plot_filter_cascade(rows, str(out))
         passing = [p.get_height()
                    for p in figs()[-1].axes[0].containers[0].patches]
-    assert passing == [1, 1, 1, 1, 1]
+    assert passing == [1, 1, 1, 1]
 
 
 def test_filter_cascade_drops_a_row_whose_metric_is_missing(tmp_path):
@@ -396,7 +281,7 @@ def test_filter_cascade_drops_a_row_whose_metric_is_missing(tmp_path):
         op.plot_filter_cascade(rows, str(out))
         passing = [p.get_height()
                    for p in figs()[-1].axes[0].containers[0].patches]
-    assert passing == [1, 0, 0, 0, 0]
+    assert passing == [1, 0, 0, 0]
 
 
 def test_filter_cascade_with_no_rows_returns_false_and_writes_a_file(tmp_path):
@@ -417,8 +302,15 @@ def test_filter_cascade_with_nothing_entering_the_stage_returns_false(tmp_path):
 # ── Plot 3: metrics vs composite ─────────────────────────────────────
 
 def test_metrics_vs_composite_draws_one_panel_per_metric(tmp_path):
-    """Five metrics in a 3x2 grid, so the sixth cell is switched off rather than
-    left as empty axes with ticks."""
+    """Four metrics in a 3x2 grid, so the last two cells are switched off rather
+    than left as empty axes with ticks.
+
+    Asserted against the length of METRIC_VS_COMPOSITE_PANELS rather than a
+    literal 4, because the grid is derived from it: n_rows is
+    ceil(n_panels / 3) and everything past n_panels is switched off. The AF3
+    panel left on 2026-12-19, taking the count from five to four and the
+    switched-off cells from one to two.
+    """
     out = tmp_path / "mvc.png"
     rows = [_clean_survivor("design_0_seq_0")]
     cross = {"design_0_seq_0": orthogonal_cross_row(
@@ -426,9 +318,10 @@ def test_metrics_vs_composite_draws_one_panel_per_metric(tmp_path):
     with figures_kept() as figs:
         assert op.plot_metrics_vs_composite(rows, cross, str(out)) is True
         axes = figs()[-1].axes
+    n_panels = len(op.METRIC_VS_COMPOSITE_PANELS)
+    assert n_panels == 4
     assert len(axes) == 6
-    assert len(op.METRIC_VS_COMPOSITE_PANELS) == 5
-    assert axes[-1].axison is False
+    assert [ax.axison for ax in axes] == [True] * n_panels + [False] * (6 - n_panels)
     assert_png_not_blank(out)
 
 
@@ -445,8 +338,8 @@ def test_metrics_vs_composite_bakes_the_threshold_into_the_axis_label(tmp_path):
         labels = [ax.get_xlabel() for ax in figs()[-1].axes]
     assert labels[0] == (
         f"Sc (shape complementarity)  [thr ≥ {op.ORTHOG_SC_MIN:g}]")
-    assert labels[4] == (
-        f"AF3-no-MSA best ra_eff  [thr ≤ {op.ORTHOG_AF3_RA_MAX:g} Å]")
+    assert labels[3] == (
+        f"Rosetta ΔΔG (REU)  [thr ≤ {op.DDG_BENNETT_REFERENCE:g} REU]")
 
 
 def test_metrics_vs_composite_bounds_the_fraction_metrics_to_zero_one(tmp_path):
@@ -703,8 +596,6 @@ def test_combined_summary_excludes_control_rows(tmp_path):
      ("sc", op.ORTHOG_SC_MIN - 0.001, False),
      ("bsa", op.ORTHOG_BSA_MIN, True),
      ("bsa", op.ORTHOG_BSA_MIN - 1.0, False),
-     ("af3_nomsa_best_ra_eff", op.ORTHOG_AF3_RA_MAX, True),
-     ("af3_nomsa_best_ra_eff", op.ORTHOG_AF3_RA_MAX + 0.001, False),
      ("rosetta_ddg", op.DDG_BENNETT_REFERENCE, True),
      ("rosetta_ddg", op.DDG_BENNETT_REFERENCE + 0.001, False)],
 )
@@ -715,11 +606,8 @@ def test_combined_summary_cell_thresholds_are_non_strict(tmp_path, column,
     on the line is green, and only a value past it is red.
     """
     out = tmp_path / "summary.png"
-    kwargs = {"sc": 0.70, "bsa": 900.0, "af3_best_ra_eff": 3.0,
-              "rosetta_ddg": -40.0}
-    rename = {"sc": "sc", "bsa": "bsa",
-              "af3_nomsa_best_ra_eff": "af3_best_ra_eff",
-              "rosetta_ddg": "rosetta_ddg"}
+    kwargs = {"sc": 0.70, "bsa": 900.0, "rosetta_ddg": -40.0}
+    rename = {"sc": "sc", "bsa": "bsa", "rosetta_ddg": "rosetta_ddg"}
     kwargs[rename[column]] = value
     survivor = _clean_survivor("design_1_seq_0", **kwargs)
     cross = [orthogonal_cross_row(mpnn_sequence="design_1_seq_0",
@@ -735,12 +623,12 @@ def test_combined_summary_cell_thresholds_are_non_strict(tmp_path, column,
 def test_combined_summary_hatches_cells_for_a_sequence_that_never_reached_orthogonal(
         tmp_path):
     """Most of the cohort never reaches the orthogonal stage. Those rows get
-    grey-hatched cells with an em dash in the four orthogonal columns, which is
-    distinguishable from a red failing cell. Hatching is per cell, not per row:
-    the populated columns of the same row keep their fill.
+    grey-hatched cells with an em dash in the three orthogonal columns, which
+    is distinguishable from a red failing cell. Hatching is per cell, not per
+    row: the populated columns of the same row keep their fill.
 
     This fixture also leaves six cross columns blank, so the em dashes number
-    ten, not four: the four orthogonal columns plus n_mut, Boltz ra_eff, rec
+    nine, not three: the three orthogonal columns plus n_mut, Boltz ra_eff, rec
     RMSD, true_jaccard, ipsae_min_15 and weighted_jacc.
     """
     out = tmp_path / "summary.png"
@@ -749,10 +637,10 @@ def test_combined_summary_hatches_cells_for_a_sequence_that_never_reached_orthog
     with figures_kept() as figs:
         op.plot_combined_cohort_orthogonal_summary(cross, {}, str(out))
         ax = figs()[-1].axes[0]
-        for column in ("af3_nomsa_best_ra_eff", "sc", "bsa", "rosetta_ddg"):
+        for column in ("sc", "bsa", "rosetta_ddg"):
             assert _cell(ax, 0, column).get_hatch() == "///"
         assert _cell(ax, 0, "cross_composite_score").get_hatch() is None
-        assert [t.get_text() for t in ax.texts].count("—") == 10
+        assert [t.get_text() for t in ax.texts].count("—") == 9
     assert_png_not_blank(out)
 
 
@@ -828,7 +716,7 @@ def test_combined_summary_single_row(tmp_path):
 
 # ── CLI ──────────────────────────────────────────────────────────────
 
-PUBLISHED = ("orthogonal_af3_vs_boltz.png", "orthogonal_filter_cascade.png",
+PUBLISHED = ("orthogonal_filter_cascade.png",
              "orthogonal_metrics_vs_composite.png",
              "orthogonal_combined_cohort_summary.png")
 
@@ -838,8 +726,8 @@ def _write_pair(tmp_path, survivors, cross):
             orthogonal_cross_summary_csv(tmp_path / "cross.csv", cross))
 
 
-def test_main_writes_all_four_published_figures(tmp_path, monkeypatch):
-    """modules/negsteer_orthogonal_metrics.nf publishes these four names, so one
+def test_main_writes_every_published_figure(tmp_path, monkeypatch):
+    """modules/negsteer_orthogonal_metrics.nf publishes these names, so one
     run has to produce every one of them."""
     survivors = [
         _clean_survivor("design_0_seq_0"),
@@ -936,14 +824,14 @@ def test_main_reports_a_failing_plot_without_aborting_the_rest(
     def _boom(*_a, **_k):
         raise RuntimeError("synthetic failure")
 
-    monkeypatch.setattr(op, "plot_af3_vs_boltz", _boom)
+    monkeypatch.setattr(op, "plot_filter_cascade", _boom)
     monkeypatch.setattr(sys, "argv", [
         "orthogonal_metrics_plots.py", "--survivors-csv", str(surv_csv),
         "--cross-summary-csv", str(cross_csv), "--outdir", str(outdir)])
     assert op.main() == 0
     assert "FAILED: RuntimeError: synthetic failure" in capsys.readouterr().out
-    assert not (outdir / "orthogonal_af3_vs_boltz.png").exists()
-    assert_png_not_blank(outdir / "orthogonal_filter_cascade.png")
+    assert not (outdir / "orthogonal_filter_cascade.png").exists()
+    assert (outdir / "orthogonal_metrics_vs_composite.png").exists()
 
 
 def test_main_says_which_plots_it_skipped_for_want_of_data(tmp_path,
@@ -971,7 +859,6 @@ def test_main_says_which_plots_it_skipped_for_want_of_data(tmp_path,
     out = capsys.readouterr().out
     assert out.count("(skipped — no data)") == 2
     assert "FAILED" not in out
-    assert_png_not_blank(outdir / "orthogonal_af3_vs_boltz.png")
     assert_png_not_blank(outdir / "orthogonal_filter_cascade.png")
     # The two skipped plots still write their placeholder, which is what makes
     # the published list complete even on this path.
