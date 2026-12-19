@@ -2,9 +2,9 @@ version: 1
 sequences:
   - protein:
       id: A
-      sequence: GLKQKIVIKVAMEGNNCRSKAMALVASTGGVDAVSSSLLKTENGKSLWSITVVGYGIDPIKLISALRKKVGDAELLQVETIAES
-      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/0b/5ec4bab1c8c6b3da779c4d115a000c/design_42_seq_0/cycle_0/initial_s2/input/msa/chain_A.a3m
+      sequence: GLKQKIVIKVAMEGNNCRSKAMALVASTGGVDSVAYFPYESDSSAGKLEVVGYGIDPIKLISALRKKVGDAELLQVEHAPPS
+      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/3e/6b9622652527bef0a687f449e562be/design_42_seq_0/cycle_0/initial_s2/input/msa/chain_A.a3m
   - protein:
       id: B
       sequence: AIDLSRERDPNFFDNADIPVPECFWFMFKNNVRQDAGTCYSSWKMDKKVGPNWVHIKSDDNCNLSGDFPPGWIVLGKKRPGF
-      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/0b/5ec4bab1c8c6b3da779c4d115a000c/design_42_seq_0/cycle_0/initial_s2/input/msa/chain_B.a3m
+      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/3e/6b9622652527bef0a687f449e562be/design_42_seq_0/cycle_0/initial_s2/input/msa/chain_B.a3m

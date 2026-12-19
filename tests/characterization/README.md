@@ -14,19 +14,25 @@ The full framing is in `resurfacing-experiments' notes/inventory/11_phase_2_plan
 
 ## Quick-start invocations
 
-Two tiers, mutually exclusive. Every one of the 727 collected tests carries
-exactly one, which `pytest -m "not logic and not check_test_run"` checks by
-collecting nothing.
+Two tiers, mutually exclusive. Every collected test carries exactly one,
+which `pytest -m "not logic and not check_test_run"` checks by collecting
+nothing.
 
 | Tier | Where it runs | Count | Typical use |
 |---|---|---|---|
-| `logic` | Mac / anywhere with Python | 429 | Comparator and helper tests on synthetic or committed input. Run on every commit. |
-| `check_test_run` | Needs a finished run tree | 298 | Pins output files from a fresh pipeline run against committed reference outputs. |
+| `logic` | Mac / anywhere with Python | 1962 | Comparator and helper tests on synthetic or committed input. Run on every commit. |
+| `check_test_run` | Needs a finished run tree | 385 | Pins output files from a fresh pipeline run against committed reference outputs. |
 
 ```bash
 # Anywhere with Python, needing nothing but the `test` extra
 pytest -m logic
 ```
+
+`--cov-fail-under=100` is in `addopts`, and it is a gate on the `logic` tier
+alone: most of `bin/` only executes inside the pipeline, so a
+`check_test_run` run on its own reports around 15% and fails on coverage
+after every test has passed. Pass `--no-cov` when running that tier by
+itself.
 
 ### What the `check_test_run` tier actually needs
 
@@ -35,27 +41,43 @@ variable feeds the `output_root` fixture, which is deprecated and which no
 live test in this tier uses. Setting it and running the tier skips all 298,
 measured on the cluster 2026-11-29.
 
-The live fixture is `stage_output_root`, and it wants a **per-stage** output
-directory inside the checkout, one per stage:
+The live fixture is `stage_output_root`. The usual way to feed it is one
+finished pipeline run, since a full run publishes every per-stage
+subdirectory a harness does:
 
-    tests/rfdiffusion/receptor_resurfacing_results/
-    tests/rosetta_filtering/receptor_resurfacing_results/
-    tests/proteinmpnn/receptor_resurfacing_results/
+```bash
+RECEPTOR_STAGE_OUTPUT_ROOT=<outdir of a finished run> \
+    pytest -m check_test_run --no-cov
+```
+
+That is how the tier was run on 2026-12-19 against the RFD4-Proteina
+reference run: 368 passed, 17 skipped, 0 failed.
+
+Without the override it falls back to a **per-stage** output directory inside
+the checkout, one per stage in `STAGE_ROOTS`:
+
+    tests/rfd4/receptor_resurfacing_results/
     tests/negative_steering/receptor_resurfacing_results/
     tests/orthogonal_metrics/receptor_resurfacing_results/
 
-Each is produced by that stage's own harness on a cluster, then copied back:
+each produced by that stage's own harness on a cluster and copied back. A
+stage whose directory is absent skips with a message naming the script that
+produces it, so a partial set is useful.
 
-```bash
-sbatch tests/rfdiffusion/run_test_rfdiffusion.slurm.sh
-# ... and the four others, then copy each
-# receptor_resurfacing_results/ into its tests/<stage>/ directory
-pytest -m check_test_run
-```
+One caution on the harness route as it stands on this branch. The
+negative_steering and orthogonal_metrics harness fixtures still stage the
+2026-05-02 RFdiffusion + ProteinMPNN cohort, which shares no sequence with the
+reference set's cohort, so their output cannot satisfy the per-sequence
+comparators. Both are written up in
+`tests/negative_steering/data/README.md` and
+`tests/orthogonal_metrics/data/README.md`. The override is the working route.
 
-A stage whose directory is absent skips with a message naming the script that
-produces it. So a partial set is useful: running one stage's harness unlocks
-that stage's tests and leaves the rest skipping.
+`rfd4` is in `STAGE_ROOTS` and `tests/rfd4/` has a harness
+(`run_test_rfd4.slurm.sh`), but no test binds to that stage yet and there is
+no `tests/rfd4/example_output_files/`, so the design half of the pipeline has
+no `check_test_run` coverage at all. `bin/rfd4_spec.py`, `rfd4_prep.py`,
+`rfd4_filter.py` and `rfd4_select.py` are each at 100% on the `logic` tier
+instead.
 
 ## Layout
 

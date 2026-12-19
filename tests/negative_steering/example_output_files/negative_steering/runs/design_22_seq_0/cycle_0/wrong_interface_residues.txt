@@ -1,0 +1,10 @@
+# 1-based receptor residue, wt one-letter, min_heavy_dist_to_eff (Å), in_true_site, in_protected_set, surface_exposed, in_pool
+43	E	2.45	0	1	1	0
+46	K	2.46	0	1	1	0
+37	L	2.77	1	1	1	0
+38	P	3.16	1	1	1	0
+40	D	3.21	1	1	1	0
+36	Y	3.23	1	1	0	0
+18	R	3.49	0	0	1	1
+42	P	3.59	1	1	1	0
+39	L	4.18	1	1	0	0

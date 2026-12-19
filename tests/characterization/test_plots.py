@@ -24,11 +24,12 @@ comes from.
 Each parametrised case carries an explicit ``stage`` field so the
 reference and output paths resolve under the per-module roots:
 
-    rfdiffusion        → tests/rfdiffusion/example_output_files/plots/
-    rosetta_filtering  → tests/rosetta_filtering/example_output_files/plots/
-    proteinmpnn        → tests/proteinmpnn/example_output_files/plots/
     negative_steering  → tests/negative_steering/example_output_files/plots/
     orthogonal_metrics → tests/orthogonal_metrics/example_output_files/plots/
+
+(The rfdiffusion, rosetta_filtering and proteinmpnn stages left with the
+engine swap, and so did their plot CLIs. `STAGE_ROOTS` in conftest.py is the
+live list.)
 
 Producers (by filename prefix; full mapping in plan §2.7):
 - ``negsteer_*.png``   → ``NEGSTEER_PLOTS`` / ``NEGSTEER_WITHIN_SEQUENCE_PLOTS``

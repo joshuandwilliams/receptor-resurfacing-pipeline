@@ -1,4 +1,4 @@
-# derived from input structure input_complex.pdb
+# derived from input structure af3_pikp1_native_avrpikf_complex.pdb
 # heavy-atom contacts <= 4.5 Angstroms
 # receptor chain: A
 # effector chain: C

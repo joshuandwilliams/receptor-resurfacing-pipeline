@@ -5,6 +5,26 @@ workdirs from the discovery run plus a trimmed
 `cross_sequence_summary.csv`, with all absolute cluster paths rewritten to
 the local staging location.
 
+## This fixture is a column behind the producer, and two cohorts behind the reference
+
+`negsteer_run/cross_sequence_summary.csv` here has 60 columns.
+`bin/cross_sequence_summary.py` now writes 63: `corrected_receptor`,
+`designed_residues` and `native_residues` went in at positions 14 to 16, and
+its docstring (bin/cross_sequence_summary.py:99-101) says they are "blank
+unless --scored-metadata is given". `NEGSTEER_INTERFACE_METRICS` passes its
+input's columns straight through and appends its own, so the harness produces
+a 64-column `cross_sequence_summary_with_interface_metrics.csv` where a full
+pipeline run produces 67. That is the same mismatch as defect 4 in
+`docs/known_defects.md`, in the opposite direction: the 2026-11-29 refresh
+pulled the reference down to the harness's 64, and `example_output_files/` is
+now back at 67 because it was regenerated on 2026-12-19 from a full RFD4
+reference run.
+
+The two sequences here, `design_28_seq_1` and `design_62_seq_0`, are from the
+RFdiffusion + ProteinMPNN discovery run and are not in that cohort either.
+See `tests/negative_steering/data/README.md` for how the `check_test_run`
+tier is pointed at a full run instead.
+
 ## Layout
 
 ```

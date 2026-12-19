@@ -1047,3 +1047,107 @@ logic:         2333 passed,  8 skipped, coverage 100.00% of 9845 statements
 The 21 skips are files the reference set does not carry, each naming which.
 `logic` gained 79 tests, the unit tests for the new strategies and the
 repository-root path rule.
+
+## Re-curating the reference cohort for RFD4-Proteina (2026-12-19)
+
+The `check_test_run` tier stood at 192 failed / 61 passed against the
+RFD4-Proteina reference run (`tests/full_test_run/params_rfd4_reference.yml`,
+SLURM job 25907624, 3h 26m, 468 tasks, zero retries). Every failure was the
+same cause: `SEQUENCE_COHORT` named eight sequences from the 2026-05-02
+RFdiffusion + ProteinMPNN discovery run, and a run of the RFD4 pipeline
+contains none of them.
+
+The cohort could not be regenerated from the 4-design cover run either.
+`tests/negative_steering/data/README.md` curated its eight sequences to span
+seven outcome classes across tiers A, B, C and none, and three of those are
+`pose_holds` ratios over seeds: 3/3, 2/3, 1/3. At `negsteer_num_seeds: 1`,
+`n_pass` can only be 0 or 1, so those three are unreachable by construction,
+which is why every row of the cover run came out `tier=none`. Hence the
+larger run.
+
+### What the re-curated cohort covers, and what it cannot
+
+Measured over all 109 per-sequence subtrees the reference run published:
+
+| Shape | Sequences in the run | In the cohort |
+|---|---|---|
+| tier A | 6 | design_6_seq_0 (2 passing rows), design_7_seq_1 (3, the most any reached), design_30_seq_1 (1) |
+| tier B | 6 | design_15_seq_0 (n_pass 2/3), design_42_seq_0 |
+| tier none, empty passing_summary.csv | 97 | design_0_seq_0 |
+| 280-column aggregated_results.csv (the `reverted_*` block) | 1 | design_38_seq_1 |
+| `cycle_0/reversions/` present | 1 | design_38_seq_1 (3 attempt directories) |
+| `pose_collapses` outcome | 1 | design_38_seq_1 |
+| sampling mode | 3 | design_42_seq_0 |
+| 4 aggregated rows / 9 steered candidates | 1 | design_22_seq_0 |
+
+Tier C: no sequence reached it. Three rows have `n_pass` 1 and all three are
+`cross_tier=none`.
+
+Steering skipped (`skip_steering`, the old `design_28_seq_1` case, 106
+columns): not produced. `cold_start_n_clean` was 0 for 107 sequences and 2
+for 2, never 3, so `cold_start_all_clean` was false throughout.
+
+Sampling mode is a pathway the old cohort did not carry at all. The engine
+takes it when the wrong and true interfaces coincide and the second-shell
+fallback yields under 3 candidates, and then re-runs the wild-type sequence
+on `n_designs × num_seeds` = 12 seeds rather than steering. All three
+instances report "interfaces overlap at 100%". Both interface logs are absent
+in that mode, guarded by `if not sampling_mode` at
+structure-negative-steering `bin/boltz2_negative_steering.py:2560`.
+
+### Three tests changed, with reasons
+
+- **`reversion_applied.json` dropped from the negsteer manifest.** The engine
+  writes it into a steered candidate's workdir only when that candidate's
+  reversion verdict is `pose_holds` (`bin/negsteer_coldstart.py:429-446`).
+  The run produced none: aggregated verdicts over all 109 sequences were
+  `no_reversion` 419, `singleton` 109, `pose_collapses` 1, `pose_holds` 0.
+  A manifest line matching nothing is a hard error, and no test reads the
+  file. Same shape as the `contamination_scratch` line dropped in 2026-11-29.
+
+- **`key_columns=["mpnn_sequence", "row_type"]` dropped from the two
+  cross-summary schema tests.** It pinned the exact row set, which was right
+  when the fixture was a harness over eight committed FASTAs and is wrong
+  against a full run: RFD4 is unseeded and `bin/rfd4_select.py` then drops
+  duplicate receptor sequences, which took 128 to 107 here. A
+  different-but-correct cohort would have read as a regression. Replaced with
+  what a run does fix — the naming contract on every row, exactly one of each
+  control, and that every summarised sequence has the
+  `negative_steering/runs/<sequence>/` subtree it claims to summarise, which
+  is what catches the silent truncation that `--name design` fixed earlier on
+  this branch.
+
+- **`TestRealFixture::test_reads_all_top_level_floats` reads its expected
+  values out of the fixture.** It carried four Boltz numbers as literals
+  (confidence_score 0.7694, ptm 0.6589, iptm 0.4295, complex_plddt 0.8543)
+  from the pre-RFD4 reference, so replacing the reference failed it on a run
+  with nothing wrong. Boltz output is sampled; what the wrapper fixes is
+  which JSON key each property names and the 4-dp rounding its docstring
+  promises, and that is what is asserted now.
+
+`test_survivor_manifest_from_extract_survivor_manifest_py` now skips its path
+half when the run tree is reached through a different absolute prefix than
+the one the run stamped into its own manifest. Two of its three path columns
+name files that are never published — `ground_truth_abs` is inside
+RFD4_FILTER's Nextflow workdir — so reading the same run over a laptop's SMB
+mount of group scratch makes every path foreign with nothing wrong with any
+of them. The condition is read off the data, not guessed: `canonical_pdb_abs`
+is always `<outdir>/negative_steering/runs/...`, so the outdir the run
+addressed itself by is recoverable from any row. Schema, invariants and the
+sequence checks run either way.
+
+### Measured after the re-curation
+
+```
+check_test_run:  368 passed, 17 skipped, 0 failed
+logic:          1954 passed,  8 skipped, coverage 100.00% of 7799 statements
+```
+
+The 17 skips each name their file: 10 `cycle_0/effector_template.cif`, one
+per cohort sequence, absent throughout because the engine's
+`--effector-template` defaults to off; 2 `inputs/receptor.fasta` on the
+controls, which carry `control_<name>_receptor.fasta` instead; 2 interface
+logs on `design_42_seq_0` in sampling mode; 1 survivor-manifest path check as
+above; 1 `cross_sequence_summary_with_interface_metrics.csv`, which
+test_orthogonal_metrics.py owns the pin for; and 1 `preprocessing`, which has
+no per-module reference set and skipped before this change too.

@@ -1,0 +1,5 @@
+sequence_group,n_seeds,total_mutations,rep_design,receptor_aligned_effector_rmsd_mean,receptor_aligned_effector_rmsd_std,receptor_aligned_effector_rmsd_min,receptor_aligned_effector_rmsd_max,independent_receptor_rmsd_mean,independent_receptor_rmsd_std,independent_receptor_rmsd_min,independent_receptor_rmsd_max,independent_effector_rmsd_mean,independent_effector_rmsd_std,independent_effector_rmsd_min,independent_effector_rmsd_max,n_intact_seeds,any_seed_intact
+0,3,3,design_00_s0,20.498,14.618,3.636,29.593,1.3293,0.1253,1.222,1.467,0.4783,0.069,0.419,0.554,3,1
+1,3,3,design_01_s2,3.7807,1.559,2.173,5.286,3.0797,0.1114,3.0,3.207,0.7647,0.3673,0.434,1.16,3,1
+2,3,3,design_02_s2,32.1127,0.6532,31.361,32.542,2.9893,0.0808,2.913,3.074,9.6223,0.4029,9.158,9.879,0,0
+3,3,3,design_03_s2,29.3117,0.2767,29.029,29.582,1.307,0.0556,1.243,1.343,0.5533,0.0359,0.513,0.582,3,1

@@ -1,0 +1,37 @@
+Boltz negative steering — summary
+=================================
+Ground truth:           /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/de/ba2e3729bcbe19f6a087c25a028cc4/split/design_22.pdb
+Receptor chain (truth): A
+Effector chain (truth): B
+Contact cutoff:         4.5 Å (heavy-atom)
+Effector template used: no
+Steering mode:          mild
+Max mutations / design: 1
+Candidate pool size:    10
+Seeds per sequence:     3
+Unique sequences:       3
+Designs predicted:      9
+Designs intact:         8 of 9  (independent_receptor_rmsd ≤ 5.0 Å AND independent_effector_rmsd ≤ 5.0 Å)
+
+True binding site:      43 residue(s)
+Initial wrong site:     9 residue(s)
+Protected (overlap):    6 residue(s)
+Candidate pool:         1 residue(s)
+
+Initial receptor_aligned_effector_rmsd: 34.828 Å
+Initial independent_receptor_rmsd:      1.227 Å
+Initial independent_effector_rmsd:      9.993 Å
+
+Best overall (any fold): 21.740 Å (design_01_s1)
+  delta_receptor_aligned_effector_rmsd: +13.088 Å
+  independent_receptor_rmsd:            2.173 Å
+  independent_effector_rmsd:            1.028 Å
+  wrong_jaccard:                        0.100 (3 of 24 shared with initial wrong site)
+  true_jaccard:                         0.426 (20 of 24 shared with true site)
+
+Best with intact proteins: 21.740 Å (design_01_s1)
+  delta_receptor_aligned_effector_rmsd: +13.088 Å
+  independent_receptor_rmsd:            2.173 Å
+  independent_effector_rmsd:            1.028 Å
+  wrong_jaccard:                        0.100 (3 of 24 shared with initial wrong site)
+  true_jaccard:                         0.426 (20 of 24 shared with true site)

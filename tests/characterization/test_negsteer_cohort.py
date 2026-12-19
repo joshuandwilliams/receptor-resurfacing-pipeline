@@ -30,6 +30,7 @@ Producers:
 from __future__ import annotations
 
 import csv
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -43,6 +44,14 @@ from tests.characterization.helpers.contract_compare import (
 from tests.characterization.helpers.csv_compare import compare_csv_exact
 from tests.characterization.helpers.pathless_import import import_without_bin_on_path
 from tests.characterization.helpers.text_compare import compare_text_exact
+
+# A cross-summary row is one designed sequence or one of the two synthesised
+# controls. main.nf's own join is keyed on the design_<N> stem (main.nf:882),
+# so a stem that does not parse is a sequence that silently dropped out of
+# steering rather than a naming variant.
+_SEQUENCE_NAME = re.compile(
+    r"design_\d+_seq_\d+|input_control_polyA|input_control_scrambled"
+)
 
 
 @pytest.fixture
@@ -59,17 +68,24 @@ def out(stage_output_root):
 def test_cross_sequence_summary_from_aggregate(ref, out):
     """bin/cross_sequence_summary.py::aggregate — CSV-SCHEMA, cohort, counts and order.
 
-    Which tier each sequence reaches is sampled; which sequences are in the
-    cohort is not. So: the reference's shape and its exact set of
-    (mpnn_sequence, row_type); allowed tiers and row types; then the
-    per-sequence counts rebuilt from each sequence's own passing_summary.csv
-    with the producer's ``_tier_for_row`` (bin/cross_sequence_summary.py:761-765),
-    and the row order rebuilt with its final sort key (:871-879).
+    The exact row set is NOT pinned, and that is a change from when this
+    fixture was a per-module harness over eight committed FASTAs. Against a
+    full pipeline run the cohort is sampled twice over: RFD4-Proteina runs
+    unseeded, and ``bin/rfd4_select.py`` then drops any sequence whose
+    receptor sequence duplicates an earlier one, which took 128 to 107 on the
+    2026-12-19 reference run. ``key_columns=["mpnn_sequence", "row_type"]``
+    would therefore report a different-but-correct cohort as a regression.
+
+    What a run does fix is pinned instead: the header and column kinds; the
+    naming contract on every row; exactly one of each control; that every
+    steered row has the per-sequence subtree it claims to summarise, which is
+    what catches a cohort silently truncating upstream; the per-sequence
+    counts rebuilt from each sequence's own passing_summary.csv with the
+    producer's ``_tier_for_row`` (bin/cross_sequence_summary.py:761-765); and
+    the row order rebuilt with its final sort key (:871-879).
     """
     rel = "negative_steering/cross_sequence_summary.csv"
-    compare_csv_schema(
-        ref / rel, out / rel, key_columns=["mpnn_sequence", "row_type"],
-    ).assert_passed()
+    compare_csv_schema(ref / rel, out / rel, row_count="nonempty").assert_passed()
     check_csv_invariants(
         out / rel,
         allowed={
@@ -83,6 +99,22 @@ def test_cross_sequence_summary_from_aggregate(ref, out):
     css = import_without_bin_on_path("cross_sequence_summary")
     with open(out / rel) as f:
         records = list(csv.DictReader(f))
+
+    names = [r["mpnn_sequence"] for r in records]
+    bad_names = [n for n in names if not _SEQUENCE_NAME.fullmatch(n)]
+    assert not bad_names, f"rows not named design_<N>_seq_<M> or a control: {bad_names}"
+    row_types = Counter(r["row_type"] for r in records)
+    assert row_types["control_polyA"] == 1 and row_types["control_scrambled"] == 1, (
+        f"expected exactly one of each control, got {dict(row_types)}"
+    )
+    orphans = [
+        r["mpnn_sequence"] for r in records
+        if not (out / "negative_steering" / "runs" / r["mpnn_sequence"]).is_dir()
+    ]
+    assert not orphans, (
+        "summarised sequences with no negative_steering/runs/<sequence>/ "
+        f"subtree: {orphans}"
+    )
 
     wrong = []
     for rec in records:

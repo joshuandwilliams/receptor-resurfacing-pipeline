@@ -185,3 +185,8 @@ experiments/campaigns/*/runs/*/agroinfiltrations/
 session_report_*.html
 
 overnight_report_*.html
+
+# Stale snapshots of the per-stage reference sets.  Untracked 2026-12-19:
+# nothing in the repo reads them, they carried the pre-RFD4 cohort, and the
+# example_output_files/ directories they duplicate are tracked in full.
+tests/*/example_output_files.tar.gz

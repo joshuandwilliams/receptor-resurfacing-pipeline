@@ -1,25 +1,24 @@
-"""Inputs for the five plot CLIs, with the expected figure content at the call site.
+"""Inputs for the plot CLIs, with the expected figure content at the call site.
 
-Each of `bin/rfdiffusion_plots.py`, `bin/rosetta_filter_plots.py`,
-`bin/mpnn_plots.py`, `bin/orthogonal_metrics_plots.py` and
-`bin/pose_solver_plots.py` is a standalone CLI that reads one or more CSV/JSON
-files and writes PNGs. A figure test is only worth anything if the right answer
-is known before the code runs, so every builder here takes the values that go
-into the rows rather than hiding them in a default. A test that wants design 7
-to rank first says so in the call.
+`bin/orthogonal_metrics_plots.py` and `bin/pose_solver_plots.py` are
+standalone CLIs that read one or more CSV/JSON files and write PNGs. A figure
+test is only worth anything if the right answer is known before the code runs,
+so every builder here takes the values that go into the rows rather than
+hiding them in a default. A test that wants design 7 to rank first says so in
+the call.
+
+Nine builders left with the engine swap, on 2026-12-19: `receptor_layout`,
+`region_coords`, `rfdiff_design`, `rfdiffusion_metrics_json`,
+`rosetta_design`, `rosetta_filter_metrics_json`, `mpnn_row`,
+`mpnn_metadata_csv` and `mpnn_cluster_csv`. They fed
+`bin/rfdiffusion_plots.py`, `bin/rosetta_filter_plots.py` and
+`bin/mpnn_plots.py`, which this branch deleted along with the rest of the
+RFdiffusion and ProteinMPNN stages, and no test called them afterwards.
+Coverage is measured over `bin/` only, so nothing else would have noticed.
 
 Column and key names are taken from the producers and the committed reference
 sets, never invented:
 
-    rfdiffusion   bin/rfdiffusion_filter.py, and
-                  tests/rfdiffusion/example_output_files/rfdiffusion/
-                  rfdiffusion_metrics.json
-    rosetta       bin/rosetta_filter_collect.py, and
-                  tests/rosetta_filtering/example_output_files/
-                  rosetta_filtering/rosetta_filter_metrics.json
-    mpnn          bin/mpnn_sequence_qc.py / bin/mpnn_design_region_score.py, and
-                  tests/proteinmpnn/example_output_files/sequences/
-                  scored_metadata.csv + mpnn_cluster_counts.csv
     orthogonal    bin/merge_orthogonal_metrics.py (which columns it appends) and
                   bin/cross_sequence_summary.py, with the committed headers in
                   tests/orthogonal_metrics/
@@ -108,147 +107,6 @@ def _write_csv(path: Path, fieldnames: Sequence[str], rows: Iterable[dict]) -> P
 DE_NOVO_BASE = 1000
 
 
-def receptor_layout(
-    *,
-    fixed_runs: Sequence[int],
-    region_lengths: Sequence[int],
-    de_novo_base: int = DE_NOVO_BASE,
-) -> tuple[list[int], list[int], list[int]]:
-    """Return (receptor_position_order, design_resnums, fixed_resnums).
-
-    `fixed_runs` and `region_lengths` interleave in file order: fixed_runs[0]
-    residues, then region_lengths[0] de novo residues, then fixed_runs[1], and so
-    on. Fixed residues are numbered 1.. in order. De novo residues are numbered
-    from `de_novo_base`, which is the arrangement in the committed
-    rfdiffusion_metrics.json (receptor_position_order there runs
-    1..32, 1072..1090, 46..72, 1091..1096).
-
-    So the position index of any residue is its index in the returned order, and
-    a contact's in-region/out-of-region classification is decided purely by
-    whether its resnum is in the returned design list.
-    """
-    order: list[int] = []
-    design: list[int] = []
-    fixed: list[int] = []
-    next_fixed = 1
-    next_dn = de_novo_base
-    for i in range(max(len(fixed_runs), len(region_lengths))):
-        if i < len(fixed_runs):
-            for _ in range(fixed_runs[i]):
-                order.append(next_fixed)
-                fixed.append(next_fixed)
-                next_fixed += 1
-        if i < len(region_lengths):
-            for _ in range(region_lengths[i]):
-                order.append(next_dn)
-                design.append(next_dn)
-                next_dn += 1
-    return order, design, fixed
-
-
-def region_coords(region_lengths: Sequence[int], offset: float = 0.0) -> list[list[list[float]]]:
-    """Per-region CA coordinates, translated `offset` angstroms along x.
-
-    Residue i of region r sits at (i * 3.8 + offset, r * 10, 0). Two designs
-    built from the same `region_lengths` therefore differ by a pure translation,
-    and their design-region RMSD is exactly the difference of their offsets. That
-    makes the clustering plot's distance matrix and dendrogram order arithmetic.
-    """
-    return [
-        [[i * 3.8 + offset, r * 10.0, 0.0] for i in range(length)]
-        for r, length in enumerate(region_lengths)
-    ]
-
-
-def rfdiff_design(
-    index: int,
-    *,
-    fixed_runs: Sequence[int] = (5, 5),
-    region_lengths: Sequence[int] = (4,),
-    contact_resnums: Sequence[int] = (),
-    effector_contact_residues: Sequence[int] = (),
-    com_displacement: Sequence[float | None] | None = None,
-    passes_filter: bool = True,
-    frac_contacts_in_design: float | None = None,
-    n_contacts_in_design: int | None = None,
-    n_contact_pairs: int | None = None,
-    coord_offset: float = 0.0,
-    include_per_region_lengths: bool = True,
-    include_coords: bool = True,
-) -> dict:
-    """One entry of `designs` in rfdiffusion_metrics.json.
-
-    `contact_resnums` are receptor resnums as `receptor_layout` numbered them, so
-    a contact inside the design region is one of the de novo numbers and a
-    contact outside it is one of the fixed numbers. The specificity figures
-    default to the counts implied by that split, so a call that states its
-    contacts does not also have to restate its fractions.
-
-    `include_per_region_lengths=False` and `include_coords=False` build the
-    legacy-metrics shapes the module still has fallbacks for.
-    """
-    order, design_res, _fixed = receptor_layout(
-        fixed_runs=fixed_runs, region_lengths=region_lengths)
-    design_set = set(design_res)
-    contacts = list(contact_resnums)
-    n_in = sum(1 for r in contacts if r in design_set)
-    n_pairs = n_contact_pairs if n_contact_pairs is not None else len(contacts)
-    if n_contacts_in_design is None:
-        n_contacts_in_design = n_in
-    if frac_contacts_in_design is None:
-        frac_contacts_in_design = (n_contacts_in_design / n_pairs) if n_pairs else 0.0
-
-    entry: dict = {
-        "design": f"design_{index}.pdb",
-        "receptor_position_order": order,
-        "per_design_design_residues": design_res,
-        "receptor_contact_residues": contacts,
-        "effector_contact_residues": list(effector_contact_residues),
-        "n_contact_pairs": n_pairs,
-        "n_contacts_in_design": n_contacts_in_design,
-        "n_contacts_outside_design": max(n_pairs - n_contacts_in_design, 0),
-        "frac_contacts_in_design": frac_contacts_in_design,
-        "passes_filter": passes_filter,
-    }
-    if include_per_region_lengths:
-        entry["per_region_lengths"] = list(region_lengths)
-    if include_coords:
-        prc = region_coords(region_lengths, coord_offset)
-        entry["per_region_coords"] = prc
-        entry["design_region_coords"] = [c for region in prc for c in region]
-    if com_displacement is not None:
-        entry["design_region_com_displacement"] = list(com_displacement)
-    return entry
-
-
-def rfdiffusion_metrics_json(
-    path: Path,
-    designs: Sequence[dict],
-    *,
-    fixed_residues: Sequence[int] = (),
-    design_residues: Sequence[int] = (),
-    min_hotspot_frac: float = 0.0,
-) -> Path:
-    """The metrics JSON `rfdiffusion_plots.py --metrics` reads.
-
-    `min_hotspot_frac` is the specificity threshold the plot draws as a dashed
-    line, and a value of 0 suppresses the line, which is what the committed
-    reference set carries.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({
-        "designs": list(designs),
-        "fixed_residues": list(fixed_residues),
-        "design_residues": list(design_residues),
-        "hotspot_residues": [],
-        # Both keys, matching what rfdiffusion_filter writes since
-        # 2026-11-28, so a reader of either is exercised.
-        "min_design_region_contact_frac": min_hotspot_frac,
-        "min_hotspot_frac": min_hotspot_frac,
-    }, indent=2))
-    return path
-
-
 # ══════════════════════════════════════════════════════════════════════
 # bin/rosetta_filter_plots.py
 # ══════════════════════════════════════════════════════════════════════
@@ -257,54 +115,6 @@ def rfdiffusion_metrics_json(
 # carries no sc_threshold key. The committed reference set carries 0.5, so the
 # default is only reached by a metrics file written before the key existed.
 ROSETTA_DEFAULT_SC_THRESHOLD = 0.62
-
-
-def rosetta_design(index: int, *, sc_value: float | None = 0.60,
-                   passes_filter: bool | None = None, **physics) -> dict:
-    """One entry of `designs` in rosetta_filter_metrics.json.
-
-    The plot reads `sc_value` and nothing else, which is the module's own
-    documented choice: at this stage the inputs are RFDiffusion polyvaline
-    backbones, so `dG_separated`, `packstat` and `delta_unsatHbonds` are
-    valine-clash artefacts. They are still written here, because the committed
-    metrics file carries them and a fixture that dropped them would be a
-    statement about the plot rather than about the file.
-
-    `sc_value=None` is the shape Rosetta's InterfaceAnalyzer leaves behind when
-    it fails on a design, and the plot's `d.get("sc_value") is not None` guard
-    exists for exactly that. `passes_filter` defaults to nothing being claimed
-    beyond what sc_value implies against the committed 0.5 threshold.
-    """
-    entry = {
-        "design": f"design_{index}.pdb",
-        "design_stem": f"design_{index}",
-        "sc_value": sc_value,
-        "dG_separated": 58.046,
-        "dSASA_int": 1313.2,
-        "dG_dSASA_density": 4.42,
-        "packstat": 0.0,
-        "delta_unsatHbonds": 1.0,
-        "nres_int": 57,
-        "passes_filter": (passes_filter if passes_filter is not None
-                          else (sc_value is not None and sc_value >= 0.5)),
-    }
-    entry.update(physics)
-    return entry
-
-
-def rosetta_filter_metrics_json(path: Path, designs: Sequence[dict], *,
-                                sc_threshold: float | None = 0.5) -> Path:
-    """The metrics JSON `rosetta_filter_plots.py --metrics` reads.
-
-    `sc_threshold=None` omits the key, which is the input that exercises the
-    module's 0.62 fallback.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload: dict = {"designs": list(designs)}
-    if sc_threshold is not None:
-        payload["sc_threshold"] = sc_threshold
-    path.write_text(json.dumps(payload, indent=2))
-    return path
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -316,61 +126,6 @@ MPNN_METADATA_COLUMNS = [
     "num_changes", "design_region_length_observed", "design_region_spec",
     "corrected_receptor", "receptor_total_length", "design_region_score",
 ]
-
-
-def mpnn_row(
-    *,
-    design: str,
-    seq: str = "0",
-    mpnn_score: str | float = 1.0,
-    design_region_score: str | float = 1.0,
-    designed_residues: str = "AAAA",
-    native_residues: str = "AAAA",
-) -> dict:
-    """One row of scored_metadata.csv.
-
-    `designed_residues` and `native_residues` are the pipe-joined per-region
-    strings `pipeline_correct_sequences.py` writes, e.g. "AVSVTEKGGWSDIT|GDIVVP".
-    The AA-composition plot counts the letters and ignores the separator; the
-    physicochem plot strips the separator before reducing each string to one
-    number. Both scores are written as strings because the module reads the CSV
-    with csv.DictReader and parses them itself, so "nan" and "" are reachable
-    inputs.
-    """
-    designed_flat = designed_residues.replace("|", "")
-    native_flat = native_residues.replace("|", "")
-    return {
-        "design": design,
-        "seq": seq,
-        "mpnn_score": str(mpnn_score),
-        "native_residues": native_residues,
-        "designed_residues": designed_residues,
-        "num_changes": str(sum(1 for a, b in zip(designed_flat, native_flat) if a != b)),
-        "design_region_length_observed": str(len(designed_flat)),
-        "design_region_spec": f"{len(designed_flat)}-{len(designed_flat)}",
-        "corrected_receptor": designed_flat,
-        "receptor_total_length": str(len(designed_flat)),
-        "design_region_score": str(design_region_score),
-    }
-
-
-def mpnn_metadata_csv(path: Path, rows: Sequence[dict]) -> Path:
-    return _write_csv(path, MPNN_METADATA_COLUMNS, rows)
-
-
-def mpnn_cluster_csv(path: Path, points: Sequence[tuple[float, int]],
-                     n_sequences: int = 2) -> Path:
-    """mpnn_cluster_counts.csv: one (identity threshold, cluster count) per row.
-
-    The threshold column is a fraction in the file and the plot multiplies it by
-    100 for the x-axis, so `points=[(0.3, 1), (1.0, 4)]` means an x-range of
-    30-100%.
-    """
-    return _write_csv(
-        path, ["threshold", "n_clusters", "n_sequences"],
-        [{"threshold": f"{t:.2f}", "n_clusters": str(n), "n_sequences": str(n_sequences)}
-         for t, n in points],
-    )
 
 
 # ══════════════════════════════════════════════════════════════════════

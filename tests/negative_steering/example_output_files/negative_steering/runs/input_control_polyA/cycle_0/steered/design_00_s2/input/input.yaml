@@ -3,8 +3,8 @@ sequences:
   - protein:
       id: A
       sequence: GRKQKIKIEVAKEGNNCKSKAMALVASTGGVDAAAAAGAAAAAAAVVGYGIDPIDLISALRKKVGDAELLQVAAAAAA
-      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/7f/129bfbcbd93c38006d8b1b4697cdb1/input_control_polyA/cycle_0/steered/design_00_s2/input/msa/chain_A.a3m
+      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/c0/bb4891796746927e68a36ff8572aea/input_control_polyA/cycle_0/steered/design_00_s2/input/msa/chain_A.a3m
   - protein:
       id: B
       sequence: AIDLSRERDPNFFDNADIPVPECFWFMFKNNVRQDAGTCYSSWKMDKKVGPNWVHIKSDDNCNLSGDFPPGWIVLGKKRPGF
-      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/work/7f/129bfbcbd93c38006d8b1b4697cdb1/input_control_polyA/cycle_0/steered/design_00_s2/input/msa/chain_B.a3m
+      msa: /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/c0/bb4891796746927e68a36ff8572aea/input_control_polyA/cycle_0/steered/design_00_s2/input/msa/chain_B.a3m

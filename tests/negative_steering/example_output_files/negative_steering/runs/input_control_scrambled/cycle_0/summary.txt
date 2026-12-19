@@ -1,6 +1,6 @@
 Boltz negative steering — summary
 =================================
-Ground truth:           /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline/tests/negative_steering/data/input_complex.pdb
+Ground truth:           /jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/af3_pikp1_native_avrpikf_complex.pdb
 Receptor chain (truth): A
 Effector chain (truth): C
 Contact cutoff:         4.5 Å (heavy-atom)
@@ -11,27 +11,27 @@ Candidate pool size:    10
 Seeds per sequence:     3
 Unique sequences:       1
 Designs predicted:      3
-Designs intact:         3 of 3  (independent_receptor_rmsd ≤ 5.0 Å AND independent_effector_rmsd ≤ 5.0 Å)
+Designs intact:         1 of 3  (independent_receptor_rmsd ≤ 5.0 Å AND independent_effector_rmsd ≤ 5.0 Å)
 
 True binding site:      23 residue(s)
-Initial wrong site:     18 residue(s)
-Protected (overlap):    4 residue(s)
-Candidate pool:         9 residue(s)
+Initial wrong site:     22 residue(s)
+Protected (overlap):    9 residue(s)
+Candidate pool:         6 residue(s)
 
-Initial receptor_aligned_effector_rmsd: 39.887 Å
-Initial independent_receptor_rmsd:      5.361 Å
-Initial independent_effector_rmsd:      0.499 Å
+Initial receptor_aligned_effector_rmsd: 30.821 Å
+Initial independent_receptor_rmsd:      4.242 Å
+Initial independent_effector_rmsd:      0.650 Å
 
-Best overall (any fold): 14.631 Å (design_00_s0)
-  delta_receptor_aligned_effector_rmsd: +25.256 Å
-  independent_receptor_rmsd:            3.800 Å
-  independent_effector_rmsd:            0.550 Å
-  wrong_jaccard:                        0.231 (9 of 30 shared with initial wrong site)
-  true_jaccard:                         0.514 (18 of 30 shared with true site)
+Best overall (any fold): 23.360 Å (design_00_s0)
+  delta_receptor_aligned_effector_rmsd: +7.461 Å
+  independent_receptor_rmsd:            5.649 Å  ⚠ receptor deformed
+  independent_effector_rmsd:            9.765 Å  ⚠ effector deformed
+  wrong_jaccard:                        0.034 (1 of 8 shared with initial wrong site)
+  true_jaccard:                         0.192 (5 of 8 shared with true site)
 
-Best with intact proteins: 14.631 Å (design_00_s0)
-  delta_receptor_aligned_effector_rmsd: +25.256 Å
-  independent_receptor_rmsd:            3.800 Å
-  independent_effector_rmsd:            0.550 Å
-  wrong_jaccard:                        0.231 (9 of 30 shared with initial wrong site)
-  true_jaccard:                         0.514 (18 of 30 shared with true site)
+Best with intact proteins: 29.500 Å (design_00_s2)
+  delta_receptor_aligned_effector_rmsd: +1.321 Å
+  independent_receptor_rmsd:            3.817 Å
+  independent_effector_rmsd:            0.569 Å
+  wrong_jaccard:                        0.394 (13 of 24 shared with initial wrong site)
+  true_jaccard:                         0.469 (15 of 24 shared with true site)

@@ -1,0 +1,33 @@
+{
+  "index": 1,
+  "design": "design_00_s1",
+  "total_mutations": 3,
+  "receptor_aligned_effector_rmsd": 33.223,
+  "independent_receptor_rmsd": 2.542,
+  "independent_effector_rmsd": 9.986,
+  "wrong_jaccard": 0.6363636363636364,
+  "true_jaccard": 0.24444444444444444,
+  "n_shared_wrong": 14,
+  "n_shared_true": 11,
+  "n_design_interface_residues": 16,
+  "steered_interface_idx": [
+    4,
+    18,
+    21,
+    22,
+    25,
+    26,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    44,
+    46
+  ],
+  "pdb": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/9e/48c2615aa50fd680823e392af8fc37/design_30_seq_1/cycle_0/steered/design_00_s1/prediction.pdb",
+  "status": "ok"
+}

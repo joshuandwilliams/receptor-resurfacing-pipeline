@@ -1,0 +1,2 @@
+cycle,pathway,n_generated,n_intact,n_novel,n_selected,min_dist_to_upstream_values,receptor_aligned_effector_rmsd_vs_truth_values
+0,cycle_0,12,6,6,5,33.792;33.766;24.869;16.609;16.005,1.767;2.177;27.107;24.012;23.228

@@ -1,0 +1,89 @@
+{
+  "workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0",
+  "n_contaminated": 1,
+  "n_unique_sequences": 1,
+  "n_staged": 3,
+  "num_seeds": 3,
+  "pred_receptor_chain": "A",
+  "pred_effector_chain": "B",
+  "entries": [
+    {
+      "label": "design_02_s1",
+      "all_labels": [
+        "design_02_s1"
+      ],
+      "all_label_seeds": [
+        {
+          "label": "design_02_s1",
+          "seed_index": 1
+        }
+      ],
+      "safe_name": "rev_design_02_s1_s0",
+      "rev_dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/reversions/rev_design_02_s1_s0",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/reversions/rev_design_02_s1_s0/input.yaml",
+      "reverted_receptor_fasta": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/reversions/rev_design_02_s1_s0/receptor.fasta",
+      "design_workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/steered/design_02_s1",
+      "positions_to_revert": [
+        18,
+        22
+      ],
+      "n_reversions_applied": 2,
+      "sequence_hash": "c1c5a123cdba",
+      "sequence_group_idx": 0,
+      "seed_index": 0,
+      "boltz_seed": 100001
+    },
+    {
+      "label": "design_02_s1",
+      "all_labels": [
+        "design_02_s1"
+      ],
+      "all_label_seeds": [
+        {
+          "label": "design_02_s1",
+          "seed_index": 1
+        }
+      ],
+      "safe_name": "rev_design_02_s1_s1",
+      "rev_dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/reversions/rev_design_02_s1_s1",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/reversions/rev_design_02_s1_s1/input.yaml",
+      "reverted_receptor_fasta": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/reversions/rev_design_02_s1_s1/receptor.fasta",
+      "design_workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/steered/design_02_s1",
+      "positions_to_revert": [
+        18,
+        22
+      ],
+      "n_reversions_applied": 2,
+      "sequence_hash": "c1c5a123cdba",
+      "sequence_group_idx": 0,
+      "seed_index": 1,
+      "boltz_seed": 100002
+    },
+    {
+      "label": "design_02_s1",
+      "all_labels": [
+        "design_02_s1"
+      ],
+      "all_label_seeds": [
+        {
+          "label": "design_02_s1",
+          "seed_index": 1
+        }
+      ],
+      "safe_name": "rev_design_02_s1_s2",
+      "rev_dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/reversions/rev_design_02_s1_s2",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/reversions/rev_design_02_s1_s2/input.yaml",
+      "reverted_receptor_fasta": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/reversions/rev_design_02_s1_s2/receptor.fasta",
+      "design_workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/steered/design_02_s1",
+      "positions_to_revert": [
+        18,
+        22
+      ],
+      "n_reversions_applied": 2,
+      "sequence_hash": "c1c5a123cdba",
+      "sequence_group_idx": 0,
+      "seed_index": 2,
+      "boltz_seed": 100003
+    }
+  ]
+}

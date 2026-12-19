@@ -2,30 +2,65 @@
 
 Each parametrized case pins the per-sequence subtree
 ``negative_steering/runs/<sequence>/`` for one of the curated cohort
-sequences. The cohort spans the seven observable per-MPNN-sequence outcome
-classes the discovery run produced, plus the two synthesised controls that
-every per-module test of negative_steering generates from
-``params.input_pdb``.
+sequences, plus the two synthesised controls that every run of
+negative_steering generates from ``params.input_pdb``.
 
-Cohort (see resurfacing-experiments' notes/inventory/15_discovery_run_path_coverage.md
-§Negative steering "Per-MPNN-sequence outcome classes actually observable"
-for the path-coverage rationale):
+Cohort, re-curated 2026-12-19 from the RFD4-Proteina reference run
+(``tests/full_test_run/params_rfd4_reference.yml``, 64 designs x 2 sequences,
+107 through QC plus 2 controls). Each line names the file shape it is the
+only, or the extreme, example of, measured over all 109 per-sequence subtrees
+that run produced:
 
-- ``design_28_seq_1`` — Class 1: cold_start_all_clean (steering skipped)
-- ``design_62_seq_0`` — Class 2: steered_clean tiered (rep_design ≠ initial)
-- ``design_0_seq_0`` — Class 3a: steered_clean tier-none (empty passing_summary)
-- ``design_42_seq_0`` — Class 4: pose_holds 3/3 (tier A)
-- ``design_3_seq_1``  — Class 5: pose_holds 2/3 (tier B)
-- ``design_55_seq_1`` — Class 6: pose_holds 1/3 (tier C)
-- ``design_44_seq_1`` — Class 4 mixed (pose_holds + clean_steered)
-- ``design_27_seq_0`` — Class 7: pose_collapses aggregated
+- ``design_0_seq_0``   — the modal shape: tier none, empty passing_summary.csv,
+  184-column aggregated_results.csv. 97 of the 107 steered sequences look like
+  this, and it drives cross_sequence_summary's tier-none fallback, which picks
+  the representative from aggregated_results.csv instead.
+- ``design_6_seq_0``   — tier A, 2 rows in passing_summary.csv
+- ``design_7_seq_1``   — tier A, 3 rows, the most any sequence reached
+- ``design_30_seq_1``  — tier A, 1 row
+- ``design_15_seq_0``  — tier B, n_pass 2 of 3 seeds
+- ``design_42_seq_0``  — tier B, and sampling mode. Three of the 109
+  sequences hit it: design_11_seq_0, design_16_seq_1 and this one, each with
+  ``sampling_mode_reason`` "interfaces overlap at 100%; second-shell fallback
+  produced < 3 candidates; re-sampling cold-start with 4 seeds". The engine
+  takes that branch when the wrong and true interfaces coincide so there is
+  nothing left to mutate, and re-runs the wild-type sequence on
+  ``n_designs x num_seeds`` = 12 seeds instead of steering. It is a different
+  file shape throughout: ``cycle_0/wrong_interface_residues.txt`` and
+  ``true_interface_residues.txt`` are both absent, because
+  boltz2_negative_steering.py:2560-2587 writes them only under
+  ``if not sampling_mode``, and aggregated_results.csv has 2 rows where the
+  modal shape has 5. The two interface-log tests skip on this sequence and
+  pass on the other seven, which is the absence being pinned.
+- ``design_22_seq_0``  — 4 aggregated rows and 9 ``cycle_0/steered/`` candidate
+  directories, against 5 and 12 everywhere else.
+- ``design_38_seq_1``  — the reversion branch. The only sequence of the 109
+  whose aggregated_results.csv is 280 columns wide rather than 184: the extra
+  96 are the ``reverted_*`` block. Also the only one carrying
+  ``cycle_0/reversions/`` (3 attempt directories) and the run's only
+  ``pose_collapses`` outcome. Drop it and the whole reversions section of
+  reference_manifest.txt matches nothing.
 - ``input_control_polyA``     — synthesised control (cold-start path only)
 - ``input_control_scrambled`` — synthesised control (cold-start path only)
 
-Class 1 sequences (e.g. ``design_28_seq_1``) skip steering entirely, so
-``cycle_0/steered/``, ``cycle_0/passing.json``, ``cycle_0/summary.txt``,
-``cycle_0/steered_results*.csv``, and ``cycle_statistics.csv`` are all
-absent. The ``_maybe_skip`` helper handles the per-sequence absence.
+Not covered, and not coverable from this run: the steering-skipped shape.
+``plan.json`` sets ``skip_steering`` only when ``cold_start_all_clean`` is
+true, which needs every seed's initial prediction clean. Over the 109
+sequences ``cold_start_n_clean`` was 0 for 107 and 2 for 2, never 3, so
+``skip_steering`` is null throughout and no subtree is missing
+``cycle_0/steered/``, ``passing.json``, ``summary.txt``,
+``steered_results*.csv`` or ``cycle_statistics.csv``. The previous cohort's
+``design_28_seq_1`` was that case, at 106 columns. The ``_maybe_skip`` helper
+is kept for it: it is the thing that will handle the absence when a run
+produces one again.
+
+A cohort name that is missing from the run under test fails rather than
+skips, which is deliberate. ``design_<N>`` indices are RFD4 replicate numbers
+and so are stable across runs, but which sequences survive the duplicate-
+receptor check in ``bin/rfd4_select.py`` is decided by what RFD4 sampled: 21
+of 128 were dropped as duplicates here. A missing name therefore means the
+reference no longer describes the run and the cohort needs re-curating, which
+is worth a failure.
 
 Producers (per ``modules/negative_steering.nf`` and the bin/ scripts it
 produces via the installed negative-steering engine, `negsteer run`):
@@ -95,14 +130,14 @@ def _csv_schema(target, actual):
     return compare_csv_schema(target, actual, row_count="any", text_columns=cols)
 
 SEQUENCE_COHORT = [
-    "design_28_seq_1",
-    "design_62_seq_0",
     "design_0_seq_0",
+    "design_6_seq_0",
+    "design_7_seq_1",
+    "design_15_seq_0",
+    "design_22_seq_0",
+    "design_30_seq_1",
+    "design_38_seq_1",
     "design_42_seq_0",
-    "design_3_seq_1",
-    "design_55_seq_1",
-    "design_44_seq_1",
-    "design_27_seq_0",
     "input_control_polyA",
     "input_control_scrambled",
 ]

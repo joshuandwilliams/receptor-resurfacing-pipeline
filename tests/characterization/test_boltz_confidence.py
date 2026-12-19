@@ -122,16 +122,28 @@ class TestRealFixture:
     fixture set, to catch any drift between the wrapper and real output."""
 
     def test_reads_all_top_level_floats(self):
+        """Each field is the JSON's own value, rounded to 4 dp.
+
+        The four numbers are read out of the fixture rather than written
+        here. They are Boltz output, so they are drawn fresh every time the
+        reference set is regenerated from a new run: the literals this test
+        used to carry (confidence_score 0.7694, ptm 0.6589, iptm 0.4295,
+        complex_plddt 0.8543) came from the pre-RFD4 reference and went stale
+        the moment it was replaced, failing on a run with nothing wrong with
+        it. What the wrapper fixes, and what is asserted, is that each
+        property names the right JSON key and applies the 4-dp rounding its
+        docstring promises.
+        """
         m = bc.BoltzConfidenceMetrics(_REAL_FIXTURE)
-        # From the fixture:
-        # confidence_score: 0.7693772912025452 -> 0.7694
-        # ptm: 0.658906102180481 -> 0.6589
-        # iptm: 0.4295026361942291 -> 0.4295
-        # complex_plddt: 0.8543459177017212 -> 0.8543
-        assert m.confidence_score == 0.7694
-        assert m.ptm == 0.6589
-        assert m.iptm == 0.4295
-        assert m.complex_plddt == 0.8543
+        raw = json.loads(_REAL_FIXTURE.read_text())
+        for prop, key in (("confidence_score", "confidence_score"),
+                          ("ptm", "ptm"),
+                          ("iptm", "iptm"),
+                          ("complex_plddt", "complex_plddt")):
+            assert key in raw, f"fixture has no {key!r}: {_REAL_FIXTURE}"
+            assert getattr(m, prop) == round(float(raw[key]), 4), (
+                f"{prop} is not {key} rounded to 4 dp"
+            )
 
     def test_chains_and_pair_chains_populated(self):
         m = bc.BoltzConfidenceMetrics(_REAL_FIXTURE)

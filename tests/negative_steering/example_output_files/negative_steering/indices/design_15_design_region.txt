@@ -1,0 +1,6 @@
+# derived from rfd4_metrics.json
+# design: design_15
+# source field: per_design_design_residues (19 residues)
+# coordinate system: 1-based positional indices on the receptor chain,
+#                    matching prediction PDB sequence order
+33-45,73-78

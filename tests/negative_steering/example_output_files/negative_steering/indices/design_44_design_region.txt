@@ -1,4 +1,4 @@
-# derived from rfdiffusion_metrics.json
+# derived from rfd4_metrics.json
 # design: design_44
 # source field: per_design_design_residues (22 residues)
 # coordinate system: 1-based positional indices on the receptor chain,

@@ -7,6 +7,46 @@ The fixture also holds the parent RFDiffusion design PDBs they
 reference, the `RFDIFFUSION_FILTER` metrics blob, and the input complex
 PDB used by the negative-controls path.
 
+## This fixture and the check_test_run cohort are no longer the same set
+
+Read this before using the harness to feed `tests/characterization`.
+
+These eight FASTAs come from the RFdiffusion + ProteinMPNN discovery run of
+2026-05-02. On this branch RFDIFFUSION_FILTER and ProteinMPNN are gone, and
+`example_output_files/` was re-curated on 2026-12-19 from the RFD4-Proteina
+reference run, whose cohort is `design_0_seq_0`, `design_6_seq_0`,
+`design_7_seq_1`, `design_15_seq_0`, `design_22_seq_0`, `design_30_seq_1`,
+`design_38_seq_1` and `design_42_seq_0` (see `SEQUENCE_COHORT` in
+`tests/characterization/test_negsteer_per_sequence.py`). The two sets share
+no sequence except `design_0_seq_0`, and that one by coincidence of the
+replicate index rather than by being the same design.
+
+So harness output no longer lines up with the reference set, and the
+`check_test_run` tier is run against a full pipeline run instead, via
+`RECEPTOR_STAGE_OUTPUT_ROOT`:
+
+```bash
+RECEPTOR_STAGE_OUTPUT_ROOT=<outdir of a finished run> \
+    pytest tests/characterization -m check_test_run --no-cov
+```
+
+The harness itself still runs. `rfdiffusion_metrics.json` carries every key
+`NEGSTEER_DERIVE_INDICES` reads -- `per_design_design_residues`,
+`receptor_contact_residues`, `receptor_position_order` -- which is why it has
+not been swapped for an `rfd4_metrics.json`. Diffed against the reference
+run's blob, the two share 15 per-design keys, which include all three of
+those. This one has seven more that only RFdiffusion produced
+(`motif_rmsd`, `per_region_coords`, `per_region_lengths`,
+`design_region_coords`, `design_region_com_displacement`,
+`endpoint_distance_design`, `endpoint_distance_input`) and four top-level
+keys the RFD4 blob has no equivalent for (`fixed_residues`,
+`hotspot_residues`, `rfdiff_contact_cutoff`, `min_hotspot_frac`); the RFD4
+blob adds `mapping_source`, set to `sa_src`: the per-atom contig label
+`rfd4_filter.py` reads out of each generated CIF to decide which residues were
+designed.
+What the harness cannot do any more is produce the sequences the comparators
+expect.
+
 ## Layout
 
 ```

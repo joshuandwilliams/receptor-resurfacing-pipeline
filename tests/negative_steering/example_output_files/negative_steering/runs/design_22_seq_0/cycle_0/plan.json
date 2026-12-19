@@ -1,0 +1,414 @@
+{
+  "ground_truth": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/de/ba2e3729bcbe19f6a087c25a028cc4/split/design_22.pdb",
+  "truth_receptor_chain": "A",
+  "truth_effector_chain": "B",
+  "pred_receptor_chain": "A",
+  "pred_effector_chain": "B",
+  "wild_type_receptor_seq": "GLKQKIVIKVAMEGNNCRSKAMALVASTGGVDSVAYLPLDDPEENKTWGKLEVVGYGIDPIKLISALRKKVGDAELLQVEDCKEF",
+  "initial_receptor_aligned_effector_rmsd": 34.828,
+  "initial_independent_receptor_rmsd": 1.227,
+  "initial_independent_effector_rmsd": 9.993,
+  "rmsd_threshold": 5.0,
+  "contact_cutoff": 4.5,
+  "max_mutations": 1,
+  "candidate_pool_size": 10,
+  "mode": "mild",
+  "effector_template_cif": null,
+  "boltz_constraints_block": null,
+  "n_designs": 4,
+  "num_seeds": 3,
+  "boltz_container": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/negative_steering/image/negsteer.img",
+  "recycling_steps": 3,
+  "diffusion_samples": 5,
+  "seed": 0,
+  "no_kernels": true,
+  "receptor_fasta_override": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/inputs/receptor.fasta",
+  "effector_fasta_override": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/inputs/effector.fasta",
+  "designs": [
+    {
+      "index": 0,
+      "name": "design_00_s0",
+      "dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_00_s0",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_00_s0/input/input.yaml",
+      "total_mutations": 1,
+      "mutated_positions": [
+        17
+      ],
+      "sequence_group": 0,
+      "seed_index": 0,
+      "boltz_seed": 1
+    },
+    {
+      "index": 1,
+      "name": "design_00_s1",
+      "dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_00_s1",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_00_s1/input/input.yaml",
+      "total_mutations": 1,
+      "mutated_positions": [
+        17
+      ],
+      "sequence_group": 0,
+      "seed_index": 1,
+      "boltz_seed": 2
+    },
+    {
+      "index": 2,
+      "name": "design_00_s2",
+      "dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_00_s2",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_00_s2/input/input.yaml",
+      "total_mutations": 1,
+      "mutated_positions": [
+        17
+      ],
+      "sequence_group": 0,
+      "seed_index": 2,
+      "boltz_seed": 3
+    },
+    {
+      "index": 3,
+      "name": "design_01_s0",
+      "dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_01_s0",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_01_s0/input/input.yaml",
+      "total_mutations": 1,
+      "mutated_positions": [
+        17
+      ],
+      "sequence_group": 1,
+      "seed_index": 0,
+      "boltz_seed": 4
+    },
+    {
+      "index": 4,
+      "name": "design_01_s1",
+      "dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_01_s1",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_01_s1/input/input.yaml",
+      "total_mutations": 1,
+      "mutated_positions": [
+        17
+      ],
+      "sequence_group": 1,
+      "seed_index": 1,
+      "boltz_seed": 5
+    },
+    {
+      "index": 5,
+      "name": "design_01_s2",
+      "dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_01_s2",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_01_s2/input/input.yaml",
+      "total_mutations": 1,
+      "mutated_positions": [
+        17
+      ],
+      "sequence_group": 1,
+      "seed_index": 2,
+      "boltz_seed": 6
+    },
+    {
+      "index": 6,
+      "name": "design_02_s0",
+      "dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_02_s0",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_02_s0/input/input.yaml",
+      "total_mutations": 1,
+      "mutated_positions": [
+        17
+      ],
+      "sequence_group": 2,
+      "seed_index": 0,
+      "boltz_seed": 7
+    },
+    {
+      "index": 7,
+      "name": "design_02_s1",
+      "dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_02_s1",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_02_s1/input/input.yaml",
+      "total_mutations": 1,
+      "mutated_positions": [
+        17
+      ],
+      "sequence_group": 2,
+      "seed_index": 1,
+      "boltz_seed": 8
+    },
+    {
+      "index": 8,
+      "name": "design_02_s2",
+      "dir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_02_s2",
+      "yaml": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/steered/design_02_s2/input/input.yaml",
+      "total_mutations": 1,
+      "mutated_positions": [
+        17
+      ],
+      "sequence_group": 2,
+      "seed_index": 2,
+      "boltz_seed": 9
+    }
+  ],
+  "true_interface_idx": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    43,
+    44,
+    48,
+    49,
+    51,
+    52,
+    53,
+    54,
+    55,
+    63,
+    67,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84
+  ],
+  "true_interface_source": "pre_computed",
+  "cold_start_seeds": [
+    {
+      "seed_offset": 0,
+      "boltz_seed": 0,
+      "ra_eff": 34.828,
+      "ind_rec": 1.227,
+      "ind_eff": 9.993,
+      "pdb_path": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/initial_prediction.pdb"
+    },
+    {
+      "seed_offset": 1,
+      "boltz_seed": 1,
+      "ra_eff": 31.311,
+      "ind_rec": 1.607,
+      "ind_eff": 9.366,
+      "pdb_path": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/initial_prediction_s1.pdb"
+    },
+    {
+      "seed_offset": 2,
+      "boltz_seed": 2,
+      "ra_eff": 34.12,
+      "ind_rec": 1.239,
+      "ind_eff": 9.82,
+      "pdb_path": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/da/9ff0cadfb73d49a6e0dd156b730dac/design_22_seq_0/cycle_0/initial_prediction_s2.pdb"
+    }
+  ],
+  "cold_start_n_clean": 0,
+  "cold_start_all_clean": false,
+  "design_region_idx": [
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84
+  ],
+  "protected_set_source": "design_region_union",
+  "protected_set_idx": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    63,
+    67,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84
+  ],
+  "initial_wrong_interface_idx": [
+    17,
+    35,
+    36,
+    37,
+    38,
+    39,
+    41,
+    42,
+    45
+  ],
+  "candidate_pool": [
+    17
+  ],
+  "effector_interface_residues": [
+    11,
+    12,
+    13,
+    15,
+    18,
+    19,
+    33,
+    34,
+    35,
+    36,
+    40,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49
+  ],
+  "effector_interface_atom_cutoff_angstroms": 8.0,
+  "effector_interface_atoms": [
+    [
+      11,
+      "any"
+    ],
+    [
+      12,
+      "any"
+    ],
+    [
+      13,
+      "any"
+    ],
+    [
+      15,
+      "any"
+    ],
+    [
+      18,
+      "any"
+    ],
+    [
+      19,
+      "any"
+    ],
+    [
+      33,
+      "any"
+    ],
+    [
+      34,
+      "any"
+    ],
+    [
+      35,
+      "any"
+    ],
+    [
+      36,
+      "any"
+    ],
+    [
+      40,
+      "any"
+    ],
+    [
+      44,
+      "any"
+    ],
+    [
+      45,
+      "any"
+    ],
+    [
+      46,
+      "any"
+    ],
+    [
+      47,
+      "any"
+    ],
+    [
+      48,
+      "any"
+    ],
+    [
+      49,
+      "any"
+    ]
+  ],
+  "n_protected": 6,
+  "interfaces_overlap": 0.6667,
+  "second_shell_fallback_used": false,
+  "second_shell_pool_size": 0,
+  "max_mutations_reduced_from": 6,
+  "max_mutations_reduced_to": 1,
+  "max_mutations_reduced_reason": "pool_size<3 (strict protection preserved)",
+  "max_mutations_requested": 6,
+  "max_mutations_effective": 1,
+  "n_unique_sequences": 3,
+  "total_predictions": 9
+}

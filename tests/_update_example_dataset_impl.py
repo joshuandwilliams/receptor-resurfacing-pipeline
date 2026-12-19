@@ -161,6 +161,24 @@ def _print_set(label: str, paths: Set[Path], limit: int = 200) -> None:
         print(f"    ... ({len(paths) - limit} more — full list suppressed)")
 
 
+def _copy_one(src: Path, dst: Path) -> None:
+    """Copy content, then metadata if the source filesystem allows it.
+
+    ``shutil.copy2`` also copies BSD file flags, and on macOS reading a run
+    tree over the SMB mount of group scratch that raises
+    ``PermissionError: Operation not permitted`` from ``copystat``'s
+    ``chflags``, after the content has already been written. The content is
+    what the reference set is, and ``_classify`` diffs on size then SHA-1, not
+    on mtime, so losing the timestamp costs the tool nothing. Copy the bytes
+    first, then try the metadata and let it fail.
+    """
+    shutil.copyfile(src, dst)
+    try:
+        shutil.copystat(src, dst)
+    except (PermissionError, OSError):
+        pass
+
+
 def _replace_atomically(matched: Set[Path], src: Path, dst: Path) -> None:
     """Stage `matched` files under <dst>.new/, then atomic swap with <dst>."""
     staging = dst.parent / (dst.name + ".new")
@@ -171,7 +189,7 @@ def _replace_atomically(matched: Set[Path], src: Path, dst: Path) -> None:
         s = src / rel
         d = staging / rel
         d.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(s, d)
+        _copy_one(s, d)
     # Atomic swap: rm old, mv new
     if dst.exists():
         shutil.rmtree(dst)

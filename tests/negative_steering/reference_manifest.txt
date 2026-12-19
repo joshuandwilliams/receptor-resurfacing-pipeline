@@ -87,7 +87,14 @@ negative_steering/runs/*/cycle_0/steered/*/input/input.yaml
 negative_steering/runs/*/cycle_0/steered/*/mutations.tsv
 negative_steering/runs/*/cycle_0/steered/*/receptor.fasta
 negative_steering/runs/*/cycle_0/steered/*/result.json
-negative_steering/runs/*/cycle_0/steered/*/reversion_applied.json
+# ── reversion_applied.json: deliberately NOT pinned ───────────────
+# negsteer_coldstart.py:429-446 in the engine writes it into a steered
+# candidate's workdir only when that candidate's reversion verdict is
+# pose_holds.  Whether any candidate reaches that verdict is decided by the
+# sampler, and a manifest line that matches nothing is a hard error.  The
+# 2026-12-19 reference run produced none: across all 109 sequences the
+# aggregated verdicts were no_reversion 419, singleton 109, pose_collapses 1,
+# and pose_holds 0.  No test reads the file.
 
 # ── Reversion Boltz prediction trees (per reversion attempt) ─────
 negative_steering/runs/*/cycle_0/reversions/*/boltz_results_input/predictions/input/*.json
@@ -101,4 +108,10 @@ negative_steering/runs/*/cycle_0/reversions/*/receptor.fasta
 negative_steering/runs/*/cycle_0/reversions/*/reversion_metadata.json
 
 # ── Cohort plots ──────────────────────────────────────────────────
-plots/*.png
+# Prefix-scoped, not plots/*.png.  A full pipeline run publishes every
+# stage's plots into one plots/ directory, so the bare glob also pulled in
+# ORTHOG_PLOTS' four orthogonal_*.png.  Those belong to the orthogonal_metrics
+# reference, which pins them already, and test_plots.py parametrizes over
+# whatever PNGs each stage's reference holds -- so the bare glob gave the four
+# a second, mis-attributed test under this stage.
+plots/negsteer_*.png

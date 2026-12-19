@@ -85,6 +85,23 @@ def _harness_thresholds() -> dict:
     return out
 
 
+# ``canonical_pdb_abs`` is always
+# ``<outdir>/negative_steering/runs/<sequence>/...`` (the producer reads it
+# out of that sequence's plan.json), so the outdir the run addressed itself
+# by is recoverable from any row.
+_CANONICAL_PDB_ANCHOR = "/negative_steering/runs/"
+
+
+def _stamped_output_root(rows) -> Path | None:
+    """The output root the run stamped into its own manifest, or None."""
+    for row in rows:
+        raw = row.get("canonical_pdb_abs", "")
+        idx = raw.find(_CANONICAL_PDB_ANCHOR)
+        if idx > 0:
+            return Path(raw[:idx])
+    return None
+
+
 @pytest.mark.check_test_run
 def test_survivor_manifest_from_extract_survivor_manifest_py(ref, out, path_normalizer):
     """bin/extract_survivor_manifest.py — CSV-SCHEMA, then every path resolves.
@@ -100,6 +117,19 @@ def test_survivor_manifest_from_extract_survivor_manifest_py(ref, out, path_norm
     the script itself resolves a path stamped on another host. Requiring the
     raw absolute path to exist would assert where the run happened rather than
     what the producer wrote.
+
+    The path half of the check needs the host that ran the pipeline. Two of
+    the three columns name files that are never published into the output
+    tree: ``ground_truth_abs`` is the split design PDB inside RFD4_FILTER's
+    Nextflow workdir, and ``canonical_pdb_abs`` is a prediction under
+    ``negative_steering/runs/`` as the run itself addressed it. Read the same
+    run through a different absolute prefix -- the SMB mount of group scratch
+    on a laptop, say, where the cluster's ``/jic/scratch`` arrives somewhere
+    else entirely -- and every stamped path is foreign by construction, with
+    nothing wrong with any of them. That case is detected from the data rather
+    than guessed at: the prefix the producer stamped is recoverable from the
+    path itself, and compared with the prefix this run tree was reached by.
+    The schema, invariant and sequence checks run either way.
     """
     rel = "orthogonal_metrics/survivor_manifest.csv"
     compare_csv_schema(ref / rel, out / rel, row_count="any").assert_passed()
@@ -113,7 +143,24 @@ def test_survivor_manifest_from_extract_survivor_manifest_py(ref, out, path_norm
 
     with open(out / rel) as f:
         rows = list(csv.DictReader(f))
+
     problems = []
+    for row in rows:
+        for col in ("receptor_seq", "effector_seq"):
+            if not re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWYX]+", row[col]):
+                problems.append(f"{row['seq_name']}: {col} is not a protein sequence")
+
+    stamped = _stamped_output_root(rows)
+    if stamped is not None and stamped != out.resolve():
+        assert not problems, "\n".join(problems)
+        pytest.skip(
+            "the run stamped its paths under "
+            f"{stamped}, and this run tree was reached as {out.resolve()}, so "
+            "canonical_pdb_abs and ground_truth_abs name files that cannot "
+            "resolve from here. Run the tier on the host that produced the "
+            "run to check them."
+        )
+
     for row in rows:
         for col in ("canonical_pdb_abs", "ground_truth_abs", "effector_template_cif_abs"):
             if Path(row[col]).is_file():
@@ -123,9 +170,6 @@ def test_survivor_manifest_from_extract_survivor_manifest_py(ref, out, path_norm
                     f"{row['seq_name']}: {col} resolves neither on this host nor "
                     f"under this checkout: {row[col]}"
                 )
-        for col in ("receptor_seq", "effector_seq"):
-            if not re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWYX]+", row[col]):
-                problems.append(f"{row['seq_name']}: {col} is not a protein sequence")
     assert not problems, "\n".join(problems)
 
 
@@ -138,6 +182,11 @@ def test_cross_sequence_summary_with_interface_metrics_from_compute_interface_me
     NEGSTEER_INTERFACE_METRICS publishes under the ``negative_steering/``
     prefix even though the producer runs as part of the orthogonal_metrics
     per-module test. The reference set lives at this stage's root.
+
+    The row set is not pinned, for the reason given at length in
+    test_negsteer_cohort.py::test_cross_sequence_summary_from_aggregate: this
+    file is that one with the P0-29 interface columns appended, so its cohort
+    is sampled in exactly the same way.
     """
     rel = "negative_steering/cross_sequence_summary_with_interface_metrics.csv"
     target = ref / rel
@@ -146,9 +195,7 @@ def test_cross_sequence_summary_with_interface_metrics_from_compute_interface_me
             f"absent from per-module reference set ({target}); "
             "NEGSTEER_INTERFACE_METRICS did not publish under this prefix."
         )
-    compare_csv_schema(
-        target, out / rel, key_columns=["mpnn_sequence", "row_type"],
-    ).assert_passed()
+    compare_csv_schema(target, out / rel, row_count="nonempty").assert_passed()
 
 
 @pytest.mark.check_test_run

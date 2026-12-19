@@ -1,0 +1,77 @@
+{
+  "cycle": 0,
+  "parent_pathway": null,
+  "n_checked": 3,
+  "n_contaminated": 1,
+  "contaminated": [
+    {
+      "label": "design_02_s1",
+      "design_idx": 7,
+      "seed_index": 1,
+      "design_workdir": "/jic/scratch/groups/Mark-Banfield/JoshW_Software/receptor_resurfacing/receptor-resurfacing-pipeline-rfd4/tests/full_test_run/work/1c/dc1f500bd3cfc31eac9e89b6fa7923/design_38_seq_1/cycle_0/steered/design_02_s1",
+      "cumulative_mutations": [
+        [
+          18,
+          "R",
+          "K"
+        ],
+        [
+          19,
+          "S",
+          "R"
+        ],
+        [
+          22,
+          "M",
+          "R"
+        ],
+        [
+          27,
+          "S",
+          "K"
+        ],
+        [
+          64,
+          "K",
+          "D"
+        ],
+        [
+          65,
+          "K",
+          "R"
+        ]
+      ],
+      "positions_to_revert": [
+        18,
+        22
+      ],
+      "steered_ra_eff_vs_truth": 4.724,
+      "steered_contact_residues": [
+        5,
+        18,
+        22,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        47,
+        49,
+        51,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        78,
+        80
+      ]
+    }
+  ]
+}
