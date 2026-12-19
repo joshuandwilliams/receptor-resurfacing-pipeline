@@ -51,7 +51,11 @@ RECEPTOR_STAGE_OUTPUT_ROOT=<outdir of a finished run> \
 ```
 
 That is how the tier was run on 2026-12-19 against the RFD4-Proteina
-reference run: 368 passed, 17 skipped, 0 failed.
+reference run: 369 passed, 16 skipped, 0 failed, on the Mac with the run tree
+reached over the group-scratch mount. No test in this tier needs the cluster:
+`test_survivor_manifest_from_extract_survivor_manifest_py` is the only one
+that reads paths the run stamped on another host, and it resolves them
+through a prefix swap it derives from the manifest.
 
 Without the override it falls back to a **per-stage** output directory inside
 the checkout, one per stage in `STAGE_ROOTS`:

@@ -102,6 +102,47 @@ def _stamped_output_root(rows) -> Path | None:
     return None
 
 
+def _host_prefix_swap(rows, out: Path) -> tuple[str, str] | None:
+    """How this host's paths differ from the ones the run stamped.
+
+    The run names its own output root one way and this host reached the same
+    directory another way. Both strings end in the same trailing components --
+    the run's own directory layout, which the mount does not change -- so the
+    longest common suffix separates what is layout from what is host. The
+    heads either side of it are the swap, and nothing about any one site is
+    written here: it is read off the pair.
+
+    Returns ``(stamped_head, local_head)``, or None when the two agree or
+    share no suffix at all.
+    """
+    stamped = _stamped_output_root(rows)
+    if stamped is None:
+        return None
+    sp, op = stamped.parts, out.resolve().parts
+    n = 0
+    while n < min(len(sp), len(op)) and sp[-1 - n] == op[-1 - n]:
+        n += 1
+    if n == 0 or (len(sp) == n and len(op) == n):
+        return None
+    return str(Path(*sp[: len(sp) - n])), str(Path(*op[: len(op) - n]))
+
+
+def _resolve(raw: str, swap: tuple[str, str] | None) -> Path | None:
+    """The file ``raw`` names, found however this host can reach it."""
+    if Path(raw).is_file():
+        return Path(raw)
+    remapped = esm._remap_repo_path(raw)
+    if remapped is not None:
+        return remapped
+    if swap is not None:
+        stamped_head, local_head = swap
+        if raw.startswith(stamped_head):
+            candidate = Path(local_head + raw[len(stamped_head):])
+            if candidate.is_file():
+                return candidate
+    return None
+
+
 @pytest.mark.check_test_run
 def test_survivor_manifest_from_extract_survivor_manifest_py(ref, out, path_normalizer):
     """bin/extract_survivor_manifest.py — CSV-SCHEMA, then every path resolves.
@@ -113,23 +154,20 @@ def test_survivor_manifest_from_extract_survivor_manifest_py(ref, out, path_norm
     sequences read out of the canonical PDB
     (bin/extract_survivor_manifest.py:205-250).
 
-    The paths go through the producer's own ``_remap_repo_path``, which is how
-    the script itself resolves a path stamped on another host. Requiring the
-    raw absolute path to exist would assert where the run happened rather than
-    what the producer wrote.
+    Three ways a path is resolved, in order: as written; through the
+    producer's own ``_remap_repo_path``, which is how the script itself
+    resolves a path stamped on another host; and through the host-prefix swap
+    that ``_host_prefix_swap`` derives from the manifest and the directory the
+    run tree was reached by. Requiring the raw absolute path to exist would
+    assert where the run happened rather than what the producer wrote.
 
-    The path half of the check needs the host that ran the pipeline. Two of
-    the three columns name files that are never published into the output
-    tree: ``ground_truth_abs`` is the split design PDB inside RFD4_FILTER's
-    Nextflow workdir, and ``canonical_pdb_abs`` is a prediction under
-    ``negative_steering/runs/`` as the run itself addressed it. Read the same
-    run through a different absolute prefix -- the SMB mount of group scratch
-    on a laptop, say, where the cluster's ``/jic/scratch`` arrives somewhere
-    else entirely -- and every stamped path is foreign by construction, with
-    nothing wrong with any of them. That case is detected from the data rather
-    than guessed at: the prefix the producer stamped is recoverable from the
-    path itself, and compared with the prefix this run tree was reached by.
-    The schema, invariant and sequence checks run either way.
+    The third way is what lets this run off a laptop rather than only off the
+    cluster. Two of the three columns name files outside the published tree --
+    ``ground_truth_abs`` is the split design PDB inside RFD4_FILTER's Nextflow
+    workdir -- so neither of the first two ways reaches them when the run is
+    read over a mount. Both are still there: on 2026-12-19 all 327 paths of
+    the reference run's 109 rows resolved through the swap, and none of them
+    through the first two.
     """
     rel = "orthogonal_metrics/survivor_manifest.csv"
     compare_csv_schema(ref / rel, out / rel, row_count="any").assert_passed()
@@ -144,32 +182,19 @@ def test_survivor_manifest_from_extract_survivor_manifest_py(ref, out, path_norm
     with open(out / rel) as f:
         rows = list(csv.DictReader(f))
 
+    swap = _host_prefix_swap(rows, out)
     problems = []
     for row in rows:
+        for col in ("canonical_pdb_abs", "ground_truth_abs", "effector_template_cif_abs"):
+            if _resolve(row[col], swap) is None:
+                problems.append(
+                    f"{row['seq_name']}: {col} resolves neither on this host, nor "
+                    f"under this checkout, nor through the host-prefix swap "
+                    f"{swap}: {row[col]}"
+                )
         for col in ("receptor_seq", "effector_seq"):
             if not re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWYX]+", row[col]):
                 problems.append(f"{row['seq_name']}: {col} is not a protein sequence")
-
-    stamped = _stamped_output_root(rows)
-    if stamped is not None and stamped != out.resolve():
-        assert not problems, "\n".join(problems)
-        pytest.skip(
-            "the run stamped its paths under "
-            f"{stamped}, and this run tree was reached as {out.resolve()}, so "
-            "canonical_pdb_abs and ground_truth_abs name files that cannot "
-            "resolve from here. Run the tier on the host that produced the "
-            "run to check them."
-        )
-
-    for row in rows:
-        for col in ("canonical_pdb_abs", "ground_truth_abs", "effector_template_cif_abs"):
-            if Path(row[col]).is_file():
-                continue
-            if esm._remap_repo_path(row[col]) is None:
-                problems.append(
-                    f"{row['seq_name']}: {col} resolves neither on this host nor "
-                    f"under this checkout: {row[col]}"
-                )
     assert not problems, "\n".join(problems)
 
 

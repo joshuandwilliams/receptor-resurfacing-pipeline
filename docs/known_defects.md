@@ -1125,29 +1125,42 @@ structure-negative-steering `bin/boltz2_negative_steering.py:2560`.
   which JSON key each property names and the 4-dp rounding its docstring
   promises, and that is what is asserted now.
 
-`test_survivor_manifest_from_extract_survivor_manifest_py` now skips its path
-half when the run tree is reached through a different absolute prefix than
-the one the run stamped into its own manifest. Two of its three path columns
-name files that are never published — `ground_truth_abs` is inside
-RFD4_FILTER's Nextflow workdir — so reading the same run over a laptop's SMB
-mount of group scratch makes every path foreign with nothing wrong with any
-of them. The condition is read off the data, not guessed: `canonical_pdb_abs`
-is always `<outdir>/negative_steering/runs/...`, so the outdir the run
-addressed itself by is recoverable from any row. Schema, invariants and the
-sequence checks run either way.
+`test_survivor_manifest_from_extract_survivor_manifest_py` resolves a stamped
+path three ways now, in order: as written, through the producer's own
+`_remap_repo_path`, and through a host-prefix swap. The swap is what lets the
+test run off a laptop rather than only off the cluster. Two of its three path
+columns name files outside the published tree — `ground_truth_abs` is the
+split design PDB inside RFD4_FILTER's Nextflow workdir — so neither of the
+first two ways reaches them when the run is read over the SMB mount of group
+scratch. All of them are still there: every one of the 327 paths across the
+reference run's 109 rows resolved through the swap, and none through the
+first two.
+
+Nothing about one site is written into the test. The run names its own output
+root one way and the host reached the same directory another way, and both
+strings end in the same trailing components, because the mount does not
+change the run's own directory layout. The longest common suffix therefore
+separates layout from host, and the heads either side of it are the swap.
+`canonical_pdb_abs` is always `<outdir>/negative_steering/runs/...`, which is
+what makes the stamped root recoverable from any row. On the host that
+produced the run the two agree, the swap is None, and the raw path resolves
+on the first try.
 
 ### Measured after the re-curation
 
 ```
-check_test_run:  368 passed, 17 skipped, 0 failed
+check_test_run:  369 passed, 16 skipped, 0 failed
 logic:          1954 passed,  8 skipped, coverage 100.00% of 7799 statements
 ```
 
-The 17 skips each name their file: 10 `cycle_0/effector_template.cif`, one
+Both measured on the Mac against the run tree over the group-scratch mount,
+so nothing in this tier needs the cluster.
+
+The 16 skips each name their file: 10 `cycle_0/effector_template.cif`, one
 per cohort sequence, absent throughout because the engine's
 `--effector-template` defaults to off; 2 `inputs/receptor.fasta` on the
 controls, which carry `control_<name>_receptor.fasta` instead; 2 interface
-logs on `design_42_seq_0` in sampling mode; 1 survivor-manifest path check as
-above; 1 `cross_sequence_summary_with_interface_metrics.csv`, which
+logs on `design_42_seq_0` in sampling mode; 1
+`cross_sequence_summary_with_interface_metrics.csv`, which
 test_orthogonal_metrics.py owns the pin for; and 1 `preprocessing`, which has
 no per-module reference set and skipped before this change too.
