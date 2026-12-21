@@ -61,8 +61,13 @@ for _n in $(compgen -v RECEPTOR_ 2>/dev/null); do
 done
 unset _n
 
-# The repository root, if nothing else established it. SLURM_SUBMIT_DIR is the
-# directory sbatch was called from, which is the usual case.
-export RECEPTOR_PIPELINE_DIR="${RECEPTOR_PIPELINE_DIR:-${SLURM_SUBMIT_DIR:-${_SITE_CONF_DIR}}}"
+# The repository root, if nothing else established it.
+#
+# _SITE_CONF_DIR comes before SLURM_SUBMIT_DIR deliberately. It is the
+# checkout this very file sits in, so it is right by construction, whereas
+# SLURM_SUBMIT_DIR is only the directory sbatch happened to be called from
+# and is wrong for every submission made from outside the checkout. It stays
+# as a last resort for a caller that has somehow lost both.
+export RECEPTOR_PIPELINE_DIR="${RECEPTOR_PIPELINE_DIR:-${_SITE_CONF_DIR:-${SLURM_SUBMIT_DIR:-}}}"
 
 unset _SITE_CONF_SELF _SITE_CONF_DIR _SITE_CONF_FILE

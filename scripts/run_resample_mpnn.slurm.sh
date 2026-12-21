@@ -45,11 +45,63 @@ if [ ! -f "${PARAMS_FILE}" ]; then
 fi
 
 # ── Paths ─────────────────────────────────────────────────────────────────
-# Resolved from BASH_SOURCE, not from the working directory.  This used to be
-# `$(cd "." && pwd)`, which only gave the right answer when sbatch happened to
-# be called from the repository root, and it did not source site.conf at all,
-# so RECEPTOR_PIPELINE_DIR set there never reached it.
-_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Locate the checkout, which is what holds site_conf.sh and the containers.
+#
+# sbatch does not execute the file it was handed.  It copies that file to
+# /var/spool/slurmd/job<id>/slurm_script and runs the copy, so
+# ${BASH_SOURCE[0]} names the spool copy and nothing sits beside it.  An
+# earlier version of this block trusted BASH_SOURCE alone, which made
+# `sbatch /path/to/scripts/run_pipeline.slurm.sh` die on the site_conf.sh
+# source line for every submission that did not come from the checkout root.
+#
+# Probe instead, and take the first directory that really holds site_conf.sh:
+#   1. BASH_SOURCE.  Right for `bash scripts/run_pipeline.slurm.sh`, and for
+#      the exec out of an installation wrapper, where this script is a child
+#      process rather than the file that was submitted.
+#   2. The path sbatch was handed, which `scontrol show job` reports as
+#      Command=.  This is the only route back to the checkout when the script
+#      itself was submitted from an unrelated directory.
+#   3. RECEPTOR_PIPELINE_DIR, when the environment already names the checkout.
+#   4. The submit directory, either a checkout or an installation root that
+#      contains one.
+_self_dir_candidates() {
+    printf '%s\n' "$(dirname "${BASH_SOURCE[0]}")"
+    if [ -n "${SLURM_JOB_ID:-}" ] && command -v scontrol >/dev/null 2>&1; then
+        local _cmd
+        _cmd="$(scontrol show job "${SLURM_JOB_ID}" 2>/dev/null \
+                | tr -s ' ' '\n' | sed -n 's/^Command=//p' | head -1)" || true
+        if [ -n "${_cmd}" ]; then
+            printf '%s\n' "$(dirname "${_cmd}")"
+        fi
+    fi
+    if [ -n "${RECEPTOR_PIPELINE_DIR:-}" ]; then
+        printf '%s\n' "${RECEPTOR_PIPELINE_DIR}/scripts"
+    fi
+    if [ -n "${SLURM_SUBMIT_DIR:-}" ]; then
+        printf '%s\n' "${SLURM_SUBMIT_DIR}/scripts"
+        printf '%s\n' "${SLURM_SUBMIT_DIR}/receptor-resurfacing-pipeline/scripts"
+    fi
+    return 0
+}
+
+_SELF_DIR=""
+while IFS= read -r _cand; do
+    [ -n "${_cand}" ] || continue
+    if [ -f "${_cand}/site_conf.sh" ]; then
+        _SELF_DIR="$(cd "${_cand}" && pwd)"
+        break
+    fi
+done < <(_self_dir_candidates)
+
+if [ -z "${_SELF_DIR}" ]; then
+    echo "ERROR: cannot find the pipeline checkout (its scripts/site_conf.sh)." >&2
+    echo "       Tried, in order:" >&2
+    _self_dir_candidates | sed 's|^|         |' >&2
+    echo "       Export RECEPTOR_PIPELINE_DIR to the checkout root, or submit" >&2
+    echo "       from inside the checkout." >&2
+    exit 1
+fi
+
 _REPO_ROOT="$(cd "${_SELF_DIR}/.." && pwd)"
 # shellcheck source=scripts/site_conf.sh
 source "${_SELF_DIR}/site_conf.sh"
